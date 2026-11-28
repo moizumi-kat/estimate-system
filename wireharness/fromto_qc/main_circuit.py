@@ -585,6 +585,7 @@ def _spd_sep_earth(draw_paths):
     seps = set()
     node = None
     has_ett = False
+    has_elcb = False
     for p in (draw_paths or []):
         try:
             doc = ezdxf.readfile(p)
@@ -600,6 +601,8 @@ def _spd_sep_earth(draw_paths):
             if re.fullmatch(r'\d+', dv1) and (
                     '分離器' in dev or (dev.upper() == 'SPD' and '分離器' in spec)):
                 seps.add(dv1)
+            if dev.upper() == 'ELCB':
+                has_elcb = True
             t1 = a.get('TEXT1', ''); t2 = a.get('TEXT2', '')
             if t2 == 'ETバー' and t1.startswith('SPD用'):
                 m = re.fullmatch(r'SPD用(\(.+\))?', t1)
@@ -610,6 +613,10 @@ def _spd_sep_earth(draw_paths):
                 tx = ((e.dxf.text if e.dxftype() == 'TEXT' else e.text) or '').strip()
                 if re.fullmatch(r'ETT', tx):
                     has_ett = True
+    if seps and not node:
+        # SPD用ETバーのデバイスが図面に無い盤(1-12188_132): SPD分離器は在るがバー表記が無い。
+        # 接地ノードを主幹種別から導く(ELCB盤→SPD-ET-(ELCB)・手本一致。他はSPD-ET既定)=回帰ゼロ。
+        node = 'SPD-ET-(ELCB)' if has_elcb else 'SPD-ET'
     if not (seps and node):
         return []
     wires = []
