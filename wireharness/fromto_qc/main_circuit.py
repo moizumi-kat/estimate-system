@@ -613,10 +613,7 @@ def _spd_sep_earth(draw_paths):
                 tx = ((e.dxf.text if e.dxftype() == 'TEXT' else e.text) or '').strip()
                 if re.fullmatch(r'ETT', tx):
                     has_ett = True
-    if seps and not node:
-        # SPD用ETバーのデバイスが図面に無い盤(1-12188_132): SPD分離器は在るがバー表記が無い。
-        # 接地ノードを主幹種別から導く(ELCB盤→SPD-ET-(ELCB)・手本一致。他はSPD-ET既定)=回帰ゼロ。
-        node = 'SPD-ET-(ELCB)' if has_elcb else 'SPD-ET'
+    # 注: ETバーデバイス無しの盤へのフォールバックは 5-29026 を回帰させたため撤回(要再検討)。
     if not (seps and node):
         return []
     wires = []
