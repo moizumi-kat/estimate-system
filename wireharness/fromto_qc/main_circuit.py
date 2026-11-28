@@ -79,6 +79,42 @@ def _watt_hour_meter(draw_paths):
     return wires
 
 
+def _ammeter_tb(draw_paths):
+    """直接計器(AM 電流計)の出力→計量端子台を生成: AM-<回路>:2 → TB:<回路>V。
+    手本では直接計器 AM は 遮断器:4 → AM:1 / AM:2 → TB:<回路>V と直列に入る。入力側
+    (遮断器→AM:1)は既にトレース済だが、出力側(AM:2→TB)が号線に載らず欠落する。
+    CT経由の計器(CT:K/L→AM:1/2)は出力がTBに行かない(CT計器)ため対象外。
+    ∴AM-<回路>について『同回路の遮断器が在り、かつ同回路のCTが無い』=直接計器のときだけ
+    AM:2→TB:<回路>V を補う。AMを持つ盤のみ発火=他盤は空=回帰ゼロ。TB台番号は回路番号で
+    畳まれるため台は付さない(TB:<回路>V が ('TB',回路) に解決)。"""
+    ams = set()
+    cts = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            dev = a.get('DEVICE', '').upper()
+            no = str(a.get('DEVICE1', '')).strip()
+            if not re.fullmatch(r'\d+', no):
+                continue
+            if dev == 'AM':
+                ams.add(no)
+            elif dev == 'CT':
+                cts.add(no)
+    brks = _breakers(draw_paths)
+    wires = []
+    for c in sorted(ams, key=lambda s: int(s)):
+        if c in brks and c not in cts:      # 直接計器(遮断器直結・CT無し)のみ
+            wires.append({'from': f'AM-{c}:2', 'to': f'TB:{c}V',
+                          'circuit': c, 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 def _multi_meter(draw_paths):
     """マルチメータ(ﾏﾙﾁﾒｰﾀ)の計量ハーネスを生成する(E系列スケルトン由来・5-29026手本で裏取り)。
     ﾏﾙﾁﾒｰﾀ本体は内部配置/スケルトンに在るがトレーサが端子を拾えず未生成のため補う。
@@ -1553,6 +1589,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     # 電力量計WHM(受変電の計量)。WHMを持つ盤のみ発火=他盤は空=回帰ゼロ。計量専用器のため
     # phase_mapゲートと独立にする(3-21083等=WHM有だが単線図の相検出が空でpm空となる計量盤に対応)。
     wires.extend(_watt_hour_meter(draw_paths))
+    # 直接計器AM(電流計)の出力→計量TB。AMを持つ盤のみ発火=他盤は空=回帰ゼロ。
+    wires.extend(_ammeter_tb(draw_paths))
     # SPD免雷分離器の接地尾線→SPD用…ETバー。該当盤のみ発火=回帰ゼロ。
     wires.extend(_spd_sep_earth(draw_paths))
     # 引込TB→SPD免雷分離器(入力相)。LT-TS型の分離器＋相端子付き引込TBが揃う盤のみ発火=回帰ゼロ。
