@@ -944,6 +944,49 @@ def _remote_tr_alx(draw_paths):
     return wires
 
 
+def _capacitor(draw_paths):
+    """進相コンデンサ(DEVICE=C/PARTS=C, DEVICE1=回路番号)を電動機の負荷TBへ並列接続する。
+    手本: C-<回路>:上 → 負荷TB:<回路>U/V/W(電動機に並列=力率改善)。回路番号はDEVICE1で確定(位置推測不要)。
+    コンデンサは機器相番号図(内部配置図)にのみ在り skel/seq/D0*に無いため自前で読む。
+    コンデンサのある盤(動力制御盤)のみ発火＝他盤は空＝回帰ゼロ。負荷側のため confidence=要確認(○)。"""
+    import os as _os
+    import glob as _glob
+    dpaths = []
+    for p in (draw_paths or []):
+        d = _os.path.dirname(p)
+        if d:
+            for pat in ('機器相番号_*.dxf', '機器相番号_*.DXF',
+                        '図面データ_*G0*.dxf', '図面データ_*G0*.DXF',
+                        '図面データ_*D0*.dxf', '図面データ_*D0*.DXF'):
+                dpaths += _glob.glob(_os.path.join(d, pat))
+    dpaths = sorted(set(dpaths))
+    circs = set()
+    for p in dpaths:
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '') == 'C' and a.get('PARTS', '') == 'C':
+                dv1 = str(a.get('DEVICE1', '')).strip()
+                if re.fullmatch(r'\d+', dv1):
+                    circs.add(dv1)
+    if not circs:
+        return []
+    strip = tb_strip.assign(draw_paths)
+    wires = []
+    for c in sorted(circs):
+        s = strip.get(c)
+        tb = f'TB-{s}' if s else 'TB'
+        for ph in ('U', 'V', 'W'):
+            wires.append({'from': f'C-{c}:上', 'to': f'{tb}:{c}{ph}',
+                          'circuit': c, 'phase': ph, 'confidence': '要確認'})
+    return wires
+
+
 def _chuketsu(draw_paths):
     """中性線欠相検出(中欠用)ユニットの内部配線を生成する(機器相番号図由来・手本で裏取り済)。
 
@@ -1457,6 +1500,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     # 中性線欠相検出(中欠用)ユニットの内部配線。中欠用の機器＋端子台を持つ盤でのみ発火(他盤は空=回帰ゼロ)。
     # 機器相番号図(DCT)を自前で読む(中欠用は単線図/skel/seq/D0*に無い)。LUG行きはスコープ外=非生成。
     wires.extend(_chuketsu(draw_paths))
+    # 進相コンデンサ(C-<回路>)の負荷並列接続。コンデンサ(DEVICE=C/DEVICE1=回路)を持つ盤のみ発火=回帰ゼロ。
+    wires.extend(_capacitor(draw_paths))
     # 計測ユニット(EMU4)の計測ハーネス。計測ユニットを持つ盤でのみ発火(他盤は空=回帰ゼロ)。
     # 内部配置図(G系列)を自前で読むため phase_map ゲートと独立(5-12073=計測付き分電盤に対応)。
     wires.extend(_energy_metering(draw_paths))
