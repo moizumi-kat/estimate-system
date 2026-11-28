@@ -586,6 +586,7 @@ def _spd_sep_earth(draw_paths):
     node = None
     has_ett = False
     has_elcb = False
+    has_lt_ts = False
     for p in (draw_paths or []):
         try:
             doc = ezdxf.readfile(p)
@@ -601,6 +602,8 @@ def _spd_sep_earth(draw_paths):
             if re.fullmatch(r'\d+', dv1) and (
                     '分離器' in dev or (dev.upper() == 'SPD' and '分離器' in spec)):
                 seps.add(dv1)
+                if a.get('TYPE', '').upper().startswith('LT-TS'):
+                    has_lt_ts = True     # earth尾線のある分離器型(LT-TS)。LD-B型は尾線無し
             if dev.upper() == 'ELCB':
                 has_elcb = True
             t1 = a.get('TEXT1', ''); t2 = a.get('TEXT2', '')
@@ -613,7 +616,10 @@ def _spd_sep_earth(draw_paths):
                 tx = ((e.dxf.text if e.dxftype() == 'TEXT' else e.text) or '').strip()
                 if re.fullmatch(r'ETT', tx):
                     has_ett = True
-    # 注: ETバーデバイス無しの盤へのフォールバックは 5-29026 を回帰させたため撤回(要再検討)。
+    if seps and not node and has_lt_ts:
+        # ETバーデバイスが図面に無いが earth尾線のある分離器型(LT-TS)の盤(1-12188_132): 接地ノードを
+        # 主幹種別から導く(ELCB盤→SPD-ET-(ELCB)・手本一致)。尾線の無いLD-B型(5-29026)は非発火=回帰ゼロ。
+        node = 'SPD-ET-(ELCB)' if has_elcb else 'SPD-ET'
     if not (seps and node):
         return []
     wires = []
