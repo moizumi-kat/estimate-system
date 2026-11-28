@@ -944,6 +944,46 @@ def _remote_tr_alx(draw_paths):
     return wires
 
 
+def _tbc_alarm(draw_paths):
+    """制御TB(DEVICE=TBC<n>)を持つ盤の主幹警報ヒューズ F-AL<n> 回路を生成する(手本5-21094)。
+    手本: TB-C<n>:<n>R上→F-AL<n>:1 / F-AL<n>:1→F-WL<n>:1 / F-AL<n>:2→MCCB-<n>:ALc。
+    3-21083型(TBC無し=主幹:1→F-WL直結)とは警報構造が異なるため、TBC<n>のある盤のみ発火=回帰ゼロ。
+    制御TB/F-ALは機器相番号図にのみ在るため自前で読む。F-ALヒューズは図面に実在(F-10BS)。"""
+    import os as _os
+    import glob as _glob
+    dpaths = []
+    for p in (draw_paths or []):
+        d = _os.path.dirname(p)
+        if d:
+            for pat in ('機器相番号_*.dxf', '機器相番号_*.DXF',
+                        '図面データ_*G0*.dxf', '図面データ_*G0*.DXF',
+                        '図面データ_*D0*.dxf', '図面データ_*D0*.DXF'):
+                dpaths += _glob.glob(_os.path.join(d, pat))
+    dpaths = sorted(set(dpaths))
+    nos = set()
+    for p in dpaths:
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            m = re.fullmatch(r'TBC(\d+)', a.get('DEVICE', ''))
+            if m:
+                nos.add(m.group(1))
+    if not nos:
+        return []
+    wires = []
+    for n in sorted(nos):
+        for f, t in ((f'TB-C{n}:{n}R 上', f'F-AL{n}:1'),
+                     (f'F-AL{n}:1', f'F-WL{n}:1'),
+                     (f'F-AL{n}:2', f'MCCB-{n}:ALc')):
+            wires.append({'from': f, 'to': t, 'circuit': '', 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 def _capacitor(draw_paths):
     """進相コンデンサ(DEVICE=C/PARTS=C, DEVICE1=回路番号)を電動機の負荷TBへ並列接続する。
     手本: C-<回路>:上 → 負荷TB:<回路>U/V/W(電動機に並列=力率改善)。回路番号はDEVICE1で確定(位置推測不要)。
@@ -1512,6 +1552,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_chuketsu(draw_paths))
     # 進相コンデンサ(C-<回路>)の負荷並列接続。コンデンサ(DEVICE=C/DEVICE1=回路)を持つ盤のみ発火=回帰ゼロ。
     wires.extend(_capacitor(draw_paths))
+    # 制御TB(TBC<n>)付き盤の主幹警報ヒューズ F-AL<n>。TBC<n>のある盤のみ発火=回帰ゼロ。
+    wires.extend(_tbc_alarm(draw_paths))
     # 計測ユニット(EMU4)の計測ハーネス。計測ユニットを持つ盤でのみ発火(他盤は空=回帰ゼロ)。
     # 内部配置図(G系列)を自前で読むため phase_map ゲートと独立(5-12073=計測付き分電盤に対応)。
     wires.extend(_energy_metering(draw_paths))
