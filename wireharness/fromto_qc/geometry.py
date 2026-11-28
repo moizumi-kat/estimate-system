@@ -350,7 +350,68 @@ class DrawingModel:
         segs = [s for s in segs if s[0] != s[1]]
         # TEMPLATE レイヤに描かれた実配線（号線ラベル付き／端点が接続点）を昇格して追加
         segs += promote_template_segments(self.msp, self.wire_layers)
+        # レイヤ'0'の『橋渡し線』(両端が既存の配線端点に一致する線分)だけを配線に追加する。
+        # 作図ミスで主回路分岐線がレイヤ0に置かれる例があり(実データ 5-21058 の WHM-106→ELCB-107
+        # 分岐=レイヤ0のLWPOLYLINE 等)、トレーサは配線層にレイヤ0を含めない(枠/寸法/文字が大量に
+        # 混在し全体取込は誤接続=回帰を生むため)。そこで『両端が既に在る配線端点に乗る線分』のみ
+        # =電気的な橋渡しとみなして追加する。枠/寸法/文字は端点が配線端点に乗らないので除外される。
+        if '0' not in self.wire_layers and segs:
+            segs += self._layer0_bridges(segs)
         return segs
+
+    @staticmethod
+    def _seg_points(e):
+        if e.dxftype() == 'LINE':
+            return [((round(e.dxf.start.x, 1), round(e.dxf.start.y, 1)),
+                     (round(e.dxf.end.x, 1), round(e.dxf.end.y, 1)))]
+        if e.dxftype() == 'LWPOLYLINE':
+            pts = [(round(x, 1), round(y, 1)) for x, y, *_ in e.get_points()]
+            return [(p, q) for p, q in zip(pts, pts[1:])]
+        return []
+
+    def _layer0_bridges(self, segs, tol=6):
+        """レイヤ'0'の線分のうち、両端が既存配線セグメント上(端点/中点=T字接合を含む)に
+        乗るものだけを返す。端点一致だけだと接続ドット位置(中点)に乗る橋渡しを取りこぼすため
+        点-線分距離で判定する(トレーサのunion-findがT字接合を結ぶ)。枠/寸法/文字は端点が
+        配線に乗らないので除外=回帰を抑制。グリッドで近傍セグメントのみ検査(性能)。"""
+        import math as _m
+        # セグメントをグリッド(セルtol)に登録(両端のセルと、それらを結ぶ経路の近傍)
+        cell = max(tol, 1)
+        grid = {}
+        for idx, (s, t) in enumerate(segs):
+            x0, x1 = sorted((s[0], t[0]))
+            y0, y1 = sorted((s[1], t[1]))
+            for gx in range(int(x0 // cell) - 1, int(x1 // cell) + 2):
+                for gy in range(int(y0 // cell) - 1, int(y1 // cell) + 2):
+                    grid.setdefault((gx, gy), []).append(idx)
+
+        def pt_seg(p, a, b):
+            px, py = p
+            ax, ay = a
+            bx, by = b
+            dx, dy = bx - ax, by - ay
+            L2 = dx * dx + dy * dy
+            if L2 == 0:
+                return _m.hypot(px - ax, py - ay)
+            u = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / L2))
+            return _m.hypot(px - (ax + u * dx), py - (ay + u * dy))
+
+        def on_wire(p):
+            gx, gy = int(p[0] // cell), int(p[1] // cell)
+            for ddx in (-1, 0, 1):
+                for ddy in (-1, 0, 1):
+                    for idx in grid.get((gx + ddx, gy + ddy), ()):
+                        s, t = segs[idx]
+                        if pt_seg(p, s, t) <= tol:
+                            return True
+            return False
+        out = []
+        for e in self.msp:
+            if e.dxftype() in ('LINE', 'LWPOLYLINE') and e.dxf.layer == '0':
+                for (s, t) in self._seg_points(e):
+                    if s != t and on_wire(s) and on_wire(t):
+                        out.append((s, t))
+        return out
 
     def _senban(self):
         """号線(線番)ラベルを収集。図面により2系統あり、種別(kind)を付ける:
