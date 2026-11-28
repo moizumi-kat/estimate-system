@@ -1439,6 +1439,16 @@ def generate(draw_paths, load_factor=None, seiban=None):
             if ph in info.get('phases', set()):
                 wires.append({'from': f'51-{circ}:{_OUT[ph]}', 'to': f'{tb}:{circ}{ph}',
                               'circuit': circ, 'phase': ph, 'confidence': '要確認'})
+    # 漏電分岐(ELCB)の熱動(51)操作ヒューズ FCO: ELCB-<n>:2→FCO-<n>:1 / FCO-<n>:2→51-<n>:95
+    # (手本 5-21094: 漏電遮断器の過負荷警報回路にヒューズFCOを挿入)。ELCB主回路かつ熱動51のある
+    # 回路のみ発火(他盤は空=回帰ゼロ)。FCOヒューズは図面に実在(F-10BS)・名前は手本のFCO。
+    for circ in sorted(thermals):
+        bsym = brk.get(circ, '')
+        if bsym.upper().startswith('ELCB'):
+            wires.append({'from': f'{bsym}:2', 'to': f'FCO-{circ}:1',
+                          'circuit': circ, 'phase': '', 'confidence': '要確認'})
+            wires.append({'from': f'FCO-{circ}:2', 'to': f'51-{circ}:95',
+                          'circuit': circ, 'phase': '', 'confidence': '要確認'})
     # 給電遮断器(pm相検出に載らない1φ2W等)の引込入力: TB-<g>:<g>R/S → MCCB-<circ>:1/3。
     # pm(受変電/制御盤)で、pm未検出かつ電動機(接触器)でない給電MCCBを補う(手本一致)。g=回路先頭桁。
     if pm:
