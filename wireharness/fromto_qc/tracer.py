@@ -256,6 +256,57 @@ def _bus_members(m, segs, find, comp_dev, tol=TOL, comp_terms=None):
     return dict(out)
 
 
+_METER_BLOCK_DEVICES = {'WHM'}   # 内部端子円を持つ直接計器(マルチ計器)。検証後に拡張。
+
+
+def _attach_meter_block_terminals(m, segs, find, comp_terms, comp_dev, tol):
+    """直接計器(WHM 等マルチ計器)の『ブロック定義内部に描かれた端子円＋相/信号ラベル』を
+    端子として成分に追加する。直接計器は端子がブロック内の CIRCLE＋単字 TEXT(D/N/S 等)で
+    表現され、通常の端子検出(m.terminals)に載らない→内部端子に来る L_CONTROL 実配線が
+    どの機器にも繋がらず号線が落ちる(実データ 5-21058 の WHM D/N/S 計量チェーンで確認)。
+    内部端子円を持つブロックのみ対象(受変電 WHM=LG_WHMRP-T 等は内部円なし=非対象=回帰ゼロ)。
+    描かれた線を追うだけ(推測なし)。接続ドット/T字処理は既存の成分(find)が担うので、
+    チェーン順は図面どおり正しく出る(粗い近接結合はしない)。"""
+    def comp_near(p, t):
+        best, bd = None, t
+        for i, (a, b) in enumerate(segs):
+            dd = _pt_seg(p, a, b)
+            if dd < bd:
+                bd, best = dd, i
+        return find(best) if best is not None else None
+    for e in m.msp:
+        if e.dxftype() != 'INSERT' or not e.attribs:
+            continue
+        a = {x.dxf.tag: (x.dxf.text or '').strip() for x in e.attribs}
+        dev = (a.get('DEVICE', '') or '').upper()
+        if dev not in _METER_BLOCK_DEVICES:
+            continue
+        sym = _mk_sym(a.get('DEVICE', ''), a.get('DEVICE1', ''))
+        circles = []
+        labels = []
+        try:
+            for ve in e.virtual_entities():
+                if ve.dxftype() == 'CIRCLE':
+                    circles.append((ve.dxf.center.x, ve.dxf.center.y))
+                elif ve.dxftype() == 'TEXT':
+                    tx = (ve.dxf.text or '').strip()
+                    if 1 <= len(tx) <= 2 and tx.upper() != 'WH':
+                        labels.append((tx, ve.dxf.insert.x, ve.dxf.insert.y))
+        except Exception:
+            continue
+        if len(circles) < 2:      # 内部端子円のないブロック(受変電WHM等)=非対象=回帰ゼロ
+            continue
+        for (cx, cy) in circles:
+            lab = '?'
+            if labels:
+                bl = min(labels, key=lambda L: (L[1] - cx) ** 2 + (L[2] - cy) ** 2)
+                lab = bl[0] + ('右' if cx > bl[1] else '左')
+            c = comp_near((cx, cy), tol * 2.5)
+            if c is not None:
+                comp_dev[c].add(sym)
+                comp_terms[c].add((sym, lab, round(cx, 1), round(cy, 1)))
+
+
 def _build_components(path, tol=TOL, control_only=False):
     """規約どおり成分(union-find)を作り、成分→機器/端子(座標付き)を返す共通処理。
     戻り: dict(m, segs, find, comp_dev, comp_terms)
@@ -321,6 +372,7 @@ def _build_components(path, tol=TOL, control_only=False):
     _attach_connectors(m, segs, find, comp_dev)
     _attach_boxes(m, segs, find, comp_dev)
     _attach_main_terminals(m, segs, find, comp_terms, comp_dev)
+    _attach_meter_block_terminals(m, segs, find, comp_terms, comp_dev, tol)
     return {'m': m, 'segs': segs, 'find': find,
             'comp_dev': comp_dev, 'comp_terms': comp_terms}
 
