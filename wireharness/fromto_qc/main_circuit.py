@@ -660,7 +660,7 @@ def _spd_sep_earth(draw_paths):
         return []
     wires = []
     for n in sorted(seps):
-        wires.append({'from': f'SPD-分離器{n}:E 下', 'to': f'{node}:',
+        wires.append({'from': f'SPD-{n}:E 下', 'to': f'{node}:',
                       'circuit': '', 'phase': '', 'confidence': '要確認'})
     # MCCB側ETバー(SPD-ET-(MCCB))は主幹MCCB・接地箱へも接地される(5-26012手本)。
     # 手本: SPD-ET-(MCCB)→BOX / MCCB→BOX(SPD-ET-(MCCB)→MCCBは別所で生成済)。node='SPD-ET'(3-21083等)は非該当=回帰ゼロ。
@@ -711,7 +711,7 @@ def _spd_sep_incoming(draw_paths):
     wires = []
     for n in sorted(seps & tbs):
         for ph, pos in (('R', '1'), ('N', '2'), ('T', '3')):
-            wires.append({'from': f'TB-{n}:{n}{ph}', 'to': f'SPD-分離器{n}:{pos}上',
+            wires.append({'from': f'TB-{n}:{n}{ph}', 'to': f'SPD-{n}:{pos}上',
                           'circuit': '', 'phase': '', 'confidence': '要確認'})
         # 同系統に主幹遮断器があれば引込TB→主幹(線側1/3/5=R/N/T)も生成(手本裏取り: 3-21083系統2
         # =TB-2:2R→MCCB-2:1 等。免雷分離器=5.5sq引込の系統のみ=太物主幹の系統1は非該当で自然に除外)。
@@ -724,7 +724,7 @@ def _spd_sep_incoming(draw_paths):
     if 'A' in mccb_ab and 'B' in mccb_ab and (seps & tbs):
         n = min(seps & tbs, key=int)
         for pos, bk, pole in (('1', 'A', '1'), ('2', 'A', '3'), ('3', 'B', '3')):
-            wires.append({'from': f'SPD-分離器{n}:{pos}上', 'to': f'MCCB-{bk}:{pole}',
+            wires.append({'from': f'SPD-{n}:{pos}上', 'to': f'MCCB-{bk}:{pole}',
                           'circuit': '', 'phase': '', 'confidence': '要確認'})
         # 中性線の渡り: MCCB-A:3(N) → MCCB-B:1(手本)。A/Bで中性線を共有する1φ3W。
         wires.append({'from': 'MCCB-A:3', 'to': 'MCCB-B:1',
