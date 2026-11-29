@@ -587,6 +587,8 @@ def _letter_base_map(seiban_dir):
 # TB台番号を設計レイアウト(回路群内の最寄りストリップ)で付番して照合する(0af: 台番号は回路番号から導出)。
 # False に戻せば従来の('TB',回路)畳み込みに戻る(退行時の安全弁)。
 _TB_STRIP = True
+# 接地TB端子の回路(端子'401E'→401)を present/hit 候補に加える(接地 回路E→BOX の採点取りこぼし解消)。A/B用・既定ON。
+_TB_EARTH_TERMCIRC = True
 _tb_ctx_cache = {}
 
 # デバッグ: score_production_net の欠落(present欠落/netgap)を収集する(診断用・既定OFF)。
@@ -937,6 +939,14 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
         # どちらかで結線していれば一致(加点のみ・従来の一致は保持＝退行ゼロ)。
         if ns.upper().startswith('TB'):
             cands = {('TB', _circ_num(other_ns) or _circ_num(ns))}
+            if _TB_EARTH_TERMCIRC:
+                tc = _circ_num(term)
+                if tc and tc != (_circ_num(other_ns) or _circ_num(ns)):
+                    # 端子の回路(例 接地端子 '401E'→401)。接地TB:<回路>E→BOX 等、相手端点(BOX)に回路が
+                    # 無い辺では node_primary が総称('TB','')に畳み、本番の接地ネット(端子回路で畳む
+                    # ('TB','401')＝_mc_nodes が _circ_num(term) でキー化)と一致しない。端子回路を候補に
+                    # 加え、本番が実際に繋いだ接地(回路E→接地箱BOX)を採点が正しく credit する。加点のみ=退行ゼロ。
+                    cands.add(('TB', tc))
             if _TB_STRIP:
                 m = re.match(r'TB-?(.+)$', ns, re.I)
                 dai = m.group(1) if m else ''

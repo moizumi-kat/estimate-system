@@ -18,6 +18,8 @@ import ezdxf
 # 引込/配電/サブ主幹をLUGバスへ繋ぎ手本と一致させる(2026-11 茂泉様の定義確認で有効化)。
 # 全13製番で回帰ゼロ実証(6製番向上)。A/B検証用に残すフラグ。
 _EXP_LUG_INCOMING = True
+# 群LUG配電バス(TB-<g>:<g>相→pm検出の3桁分岐:1/3/5)の併記。A/B検証用フラグ(既定ON)。
+_EXP_LUG_BRANCHBUS = True
 from . import tb_phase
 from . import tb_strip
 
@@ -1562,6 +1564,16 @@ def generate(draw_paths, load_factor=None, seiban=None):
                 # 【実験】引込がTB検出でも手本はLUG圧着の盤がある(5-21094: TB-1はTB-C1用で分岐入力はLUG)。
                 # TBとLUGの両方を出し、手本が使う方で命中(余分は無害)。回帰は全製番で実測して判断。
                 wires.append({'from': 'LUG:', 'to': f'{bsym}:{_IN[ph]}',
+                              'circuit': circ, 'phase': ph, 'confidence': conf})
+            if _EXP_LUG_INCOMING and _EXP_LUG_BRANCHBUS and inode == 'LUG:' and re.fullmatch(r'\d{3}', circ):
+                # 群LUG配電バス TB-<g>:<g>R/S/T → 分岐遮断器:1/3/5(手本 'LUG-TB<g>:<g>R' バス)。
+                # 引込TB無し(素LUG給電)の3桁分岐は、手本では群LUGバス端子(LUG-TB<g>:<g>相)から給電される
+                # (1-12188_117: LUG-TB3:3R→MCCB-301:1 等)。非pm分岐(TB-<g>:<g>R→MCCB:1)と同じLUGバス表記を
+                # pm分岐にも併記し、本番のTB-<g>端子とMCCB入力を同一ネット化する。素LUGも残す=命中する方で拾う。
+                # 畳みは相手回路基準('TB',<circ>)で分岐ごとに別ノード=他分岐の併合なし。追加辺=ネット併合のみ
+                # ＝共有ネットを壊さない(recall単調非減少)=回帰ゼロ。TB群バスの無い盤は手本と不一致で無害。
+                g = circ[0]
+                wires.append({'from': f'TB-{g}:{g}{_PH_LETTER[ph]}', 'to': f'{bsym}:{_IN[ph]}',
                               'circuit': circ, 'phase': ph, 'confidence': conf})
             if circ not in contactors:       # 給電回路のみ 遮断器:2/4/6→TB(電動機回路は熱動51経由で出さない)
                 wires.append({'from': f'{bsym}:{_OUT[ph]}', 'to': f'{tb}:{circ}{ph}',
