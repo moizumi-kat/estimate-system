@@ -115,6 +115,26 @@ def _ammeter_tb(draw_paths):
     return wires
 
 
+def _fan_earth(draw_paths):
+    """換気扇(DEVICE=FAN)の接地 FAN-<n>:E → BOX(盤の接地箱) を生成する。
+    換気扇は接地端子(E)を持ち、盤の筐体接地箱へ落ちる(標準・手本裏取り: 5-29026 FAN-1:E→BOX /
+    1-12188_133 FAN-305:E→BOX)。FAN機器のある盤のみ発火=他盤は空=回帰ゼロ。"""
+    fans = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '').upper() == 'FAN' and re.fullmatch(r'\d+', str(a.get('DEVICE1', ''))):
+                fans.add(str(a['DEVICE1']))
+    return [{'from': f'FAN-{n}:E', 'to': 'BOX:', 'circuit': '', 'phase': 'E', 'confidence': '要確認'}
+            for n in sorted(fans, key=lambda s: int(s))]
+
+
 def _control_power_input(draw_paths):
     """制御電源 CP-WL<群> の引込入力 TB-<群>:<群>R/S → CP-WL<群>:1/3 を生成する。
     CP-WL=制御電源ブレーカ(DEVICE=CP, DEVICE1='WL<群>', PARTS=CP)。出力(CP-WL:2/4→WL警報灯)は
@@ -1633,6 +1653,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_ammeter_tb(draw_paths))
     # 制御電源CP-WLの引込入力(TB-<群>→CP-WL:1/3)。CP-WLを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_control_power_input(draw_paths))
+    # 換気扇の接地 FAN-<n>:E→BOX。FAN機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
+    wires.extend(_fan_earth(draw_paths))
     # SPD免雷分離器の接地尾線→SPD用…ETバー。該当盤のみ発火=回帰ゼロ。
     wires.extend(_spd_sep_earth(draw_paths))
     # 引込TB→SPD免雷分離器(入力相)。LT-TS型の分離器＋相端子付き引込TBが揃う盤のみ発火=回帰ゼロ。
