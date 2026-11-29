@@ -1069,7 +1069,33 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
                 m = [c for c in vs if _circ_num(c) == hc]
                 if len(set(m)) == 1:
                     gousen_pin[s] = m[0]
-        letter_map = dict(gousen_pin)
+        # 号線接頭の基番号(回路群)で文字を確定(DCT basemap使用)。集合警報の制御リレーは各回路で
+        # 同じ文字(A-E)が別機器(30X1A/30X2A/30X3A)を指し、号線接頭(例 '1R1'/'1BZ'=回路群1)が基=回路群を
+        # 示す。collapsed letmap(文字→単一機器)では別回路に誤解決するため、基が一意なら basemap で確定する
+        # (基=図面の号線接頭・機器=DCT＝推測ゼロ)。3桁回路の gousen_pin があればそちらを優先(より具体的)。
+        base_pin = {}
+        for w in wires:
+            a, b = w['ends']
+            for sym, gg in ((ft.endpoint_sym(a), a.get('gousen')),
+                            (ft.endpoint_sym(b), b.get('gousen'))):
+                s = sym.upper()
+                if not (re.fullmatch(r'[A-Z]', s) and s in basemap):
+                    continue
+                mb = re.match(r'(\d+)', str(gg or ''))
+                if not mb:
+                    continue
+                bk = int(mb.group(1))
+                if bk not in basemap[s]:
+                    continue
+                cand = _nsym(basemap[s][bk], {})
+                if s in base_pin and base_pin[s] != cand:
+                    base_pin[s] = None          # 同一文字が複数基=一意でない→ピンしない(安全)
+                elif s not in base_pin:
+                    base_pin[s] = cand
+        base_pin = {k: v for k, v in base_pin.items() if v}
+        _pin = dict(base_pin)
+        _pin.update(gousen_pin)                  # 3桁回路の確定を優先
+        letter_map = dict(_pin)
         for _ in range(6):
             vote = collections.defaultdict(collections.Counter)
             for w in wires:
@@ -1082,7 +1108,7 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
                     if dev != sym:
                         vote[sym.upper()][dev] += 1
             new_map = {s: c.most_common(1)[0][0] for s, c in vote.items() if c}
-            new_map.update(gousen_pin)              # 号線ピンは多数決に優先(確定を上書きさせない)
+            new_map.update(_pin)                     # 号線ピン(基/3桁回路)は多数決に優先(確定を上書きさせない)
             if new_map == letter_map:
                 break
             letter_map = new_map
