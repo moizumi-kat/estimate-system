@@ -256,7 +256,7 @@ def _bus_members(m, segs, find, comp_dev, tol=TOL, comp_terms=None):
     return dict(out)
 
 
-_METER_BLOCK_DEVICES = {'WHM'}   # 内部端子円を持つ直接計器(マルチ計器)。検証後に拡張。
+_METER_BLOCK_DEVICES = {'WHM', 'T/U-6A', 'T/U'}   # 内部端子円を持つ直接計器・計測ユニット。
 
 
 def _attach_meter_block_terminals(m, segs, find, comp_terms, comp_dev, tol):
