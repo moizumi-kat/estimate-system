@@ -174,6 +174,24 @@ def build_sheet(seq_paths, skel_paths=None, seiban='', place_of=None, priority='
                 tb_lugs.add(_tbkey(g, x, y))
     tb_prov = {lug: f"仮{i+1}" for i, lug in enumerate(sorted(tb_lugs))}
 
+    # 操作SWが別々の押ボタン(切ボタン/入ボタン)で描かれ CMNTJ1='切'/'入' を持つ場合、接点端子
+    # (11-14)が無く '3-<回路>' のまま曖昧(切/入が同名=別ネットなのに潰れる)になる。CMNTJ1で切/入に
+    # 分離する(位置で最寄りの押ボタンに割当)。11-14端子のある結合SWは _onoff_switch が処理=非対象。
+    _pbs_onoff = collections.defaultdict(list)   # 回路 -> [(x, y, '切'|'入')]
+    for _p in list(seq_paths) + list(skel_paths):
+        try:
+            _doc = ezdxf.readfile(_p)
+        except Exception:
+            continue
+        for _e in _doc.modelspace().query('INSERT'):
+            if not _e.attribs:
+                continue
+            _a = {x.dxf.tag: (x.dxf.text or '').strip() for x in _e.attribs}
+            if _a.get('DEVICE', '') == _SWITCH_DEV and str(_a.get('DEVICE1', '')).isdigit():
+                _cm = _a.get('CMNTJ1', '').strip()
+                if _cm in ('切', '入'):
+                    _pbs_onoff[str(_a['DEVICE1'])].append((_e.dxf.insert.x, _e.dxf.insert.y, _cm))
+
     out = []
     for g in sorted(nodes):
         nd = nodes[g]
@@ -187,6 +205,11 @@ def build_sheet(seq_paths, skel_paths=None, seiban='', place_of=None, priority='
             # 操作SW 3-<回路> の接点 → 手本式 入/切（表示端子は空に）。dsp_term は
             # 出力用、term(元の11/12/13/14)は dedup キーに残し同一SWの別接点を潰さない。
             d, n, dsp_term = _onoff_switch(d, n, term)
+            # 端子ベースで未変換(別押ボタン)の操作SWは、CMNTJ押ボタンの位置で 切/入 に分離する。
+            if norm(d) == _SWITCH_DEV and str(n).isdigit() and n in _pbs_onoff:
+                _cand = min(_pbs_onoff[n], key=lambda c: (c[0] - x) ** 2 + (c[1] - y) ** 2)
+                if abs(_cand[0] - x) < 150 and abs(_cand[1] - y) < 150:
+                    d, dsp_term = _cand[2], ''
             unfilled_tb = norm(d) == 'TB' and (not n) and (not term or term == '?')
             if unfilled_tb:
                 key = f"TB@{round(x)},{round(y)}#{norm(g)}"
