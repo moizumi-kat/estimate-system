@@ -225,6 +225,8 @@ def _alarm_circuit(draw_paths):
     has_alarm_fuse = False
     devs = set()
     wl_nos = set()
+    alarm_fuse_d1s = set()   # 警報電源ヒューズ(警報テキスト近傍のF)のDEVICE1集合。生成F-ALと図面追跡Fの統合用。
+    branch_brk = collections.defaultdict(list)  # 群(1桁) → [分岐遮断器sym](3桁番号のMCCB/ELCB)。警報バス併合用。
     main_leak = {}       # 主幹遮断器番号 → 漏電付きか(True=漏電/ELCB・False=平MCCB)。警報トポロジ判別に使う。
     for p in (draw_paths or []):
         try:
@@ -257,6 +259,8 @@ def _alarm_circuit(draw_paths):
                 leak = (dev.upper() == 'ELCB' or 'mA' in spec2 or 'MA' in spec2.upper()
                         or any(k in typ for k in ('ZCV', 'ZAS', 'ZAG', 'ZC', '漏電')))
                 main_leak[dv1] = leak
+            if dev.upper() in ('MCCB', 'ELCB') and re.fullmatch(r'\d{3}', dv1):
+                branch_brk[dv1[0]].append(f'{dev}-{dv1}')   # 分岐遮断器(3桁)=警報バス上
             if dev.upper() == 'F':   # 警報電源ヒューズ=近傍に'警報'テキスト
                 try:
                     bx, by = float(ins.dxf.insert[0]), float(ins.dxf.insert[1])
@@ -264,6 +268,8 @@ def _alarm_circuit(draw_paths):
                     continue
                 if any(abs(tx - bx) < 260 and abs(ty - by) < 120 for tx, ty in texts):
                     has_alarm_fuse = True
+                    if re.fullmatch(r'\d+', dv1):
+                        alarm_fuse_d1s.add(dv1)   # 図面に実在・トレースされる警報ヒューズ F-<dv1>
     if not has_alarm_fuse:
         return []
     # 警報系統の番号集合。警報灯 WL-<n> から採る。WL無記名の盤は従来どおり系統1のみ(後方互換・回帰ゼロ)。
@@ -287,6 +293,14 @@ def _alarm_circuit(draw_paths):
         if 'OL' in devs or 'OL-AL' in devs:
             _v(f'BZ-{n}:', f'OL-AL{n}:-')     # ブザー↔警報灯(渡り)
             _v(f'OL-AL{n}:-', f'WL-{n}:-')
+        # 警報ヒューズ F-AL<n> を分岐遮断器の警報バス(1R2)に繋ぐ。手本は『分岐遮断器:ALc→F-AL<n>』で、
+        # 分岐遮断器(3桁)のALc接点は本番で一括故障バス(1R2)に同一ネット化されている。そこへ F-AL を併合すると
+        # 手本の分岐ALc→F-AL が一致する(例 5-29026 MCCB-101-103:ALc→F-AL1)。発火は『図面に実在トレースされる
+        # 警報ヒューズ(警報電源テキスト近傍のF=alarm_fuse_d1s)』かつ『同群の分岐遮断器あり』の盤のみ=他盤は
+        # 未トレース/分岐なしで無影響=回帰ゼロ。併合は群内の最小番号の分岐遮断器1つで足りる(バスは1ネット)。
+        if n in alarm_fuse_d1s and branch_brk.get(n):
+            first = sorted(branch_brk[n], key=lambda s: int(re.sub(r'\D', '', s)))[0]
+            _v(f'{first}:ALc', f'F-AL{n}:2')
     return wires
 
 
