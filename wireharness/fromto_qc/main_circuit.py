@@ -115,6 +115,32 @@ def _ammeter_tb(draw_paths):
     return wires
 
 
+def _control_power_input(draw_paths):
+    """制御電源 CP-WL<群> の引込入力 TB-<群>:<群>R/S → CP-WL<群>:1/3 を生成する。
+    CP-WL=制御電源ブレーカ(DEVICE=CP, DEVICE1='WL<群>', PARTS=CP)。出力(CP-WL:2/4→WL警報灯)は
+    トレース済だが入力(引込TB→CP-WL:1/3)が号線に載らない。引込は群の主幹と同系統(TB-<群> or
+    LUG-TB<群>、採点は ('TB',<群>) に畳まれるのでTB-<群>で一致)。CP-WLを持つ盤のみ発火=他盤は空=回帰ゼロ。"""
+    groups = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '').upper() == 'CP':
+                m = re.fullmatch(r'WL(\d+)', str(a.get('DEVICE1', '')).strip(), re.I)
+                if m:
+                    groups.add(m.group(1))
+    wires = []
+    for g in sorted(groups, key=lambda s: int(s)):
+        wires.append({'from': f'TB-{g}:{g}R', 'to': f'CP-WL{g}:1', 'circuit': '', 'phase': '', 'confidence': '要確認'})
+        wires.append({'from': f'TB-{g}:{g}S', 'to': f'CP-WL{g}:3', 'circuit': '', 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 def _multi_meter(draw_paths):
     """マルチメータ(ﾏﾙﾁﾒｰﾀ)の計量ハーネスを生成する(E系列スケルトン由来・5-29026手本で裏取り)。
     ﾏﾙﾁﾒｰﾀ本体は内部配置/スケルトンに在るがトレーサが端子を拾えず未生成のため補う。
@@ -1591,6 +1617,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_watt_hour_meter(draw_paths))
     # 直接計器AM(電流計)の出力→計量TB。AMを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_ammeter_tb(draw_paths))
+    # 制御電源CP-WLの引込入力(TB-<群>→CP-WL:1/3)。CP-WLを持つ盤のみ発火=他盤は空=回帰ゼロ。
+    wires.extend(_control_power_input(draw_paths))
     # SPD免雷分離器の接地尾線→SPD用…ETバー。該当盤のみ発火=回帰ゼロ。
     wires.extend(_spd_sep_earth(draw_paths))
     # 引込TB→SPD免雷分離器(入力相)。LT-TS型の分離器＋相端子付き引込TBが揃う盤のみ発火=回帰ゼロ。
