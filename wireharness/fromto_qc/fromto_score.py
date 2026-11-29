@@ -897,6 +897,14 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
             cand = _nsym(f'SPD-{msp.group(1)}', _pa)
             if cand in dev2nets:
                 return cand
+        # ONボタン(手本 'ON-<n>')↔入ボタン(本番 '入<n>')。同一の操作押ボタンの英/和別名。
+        # 本番は押ボタンブロックの CMNTJ1='入' から '入<n>' を生成する(0bc-51)ため、手本が 'ON' と
+        # 書いた同一ボタンは '入<n>' に解決する(本番に在るときのみ=安全・◎誤答ゼロ)。
+        mon = re.fullmatch(r'ON-?(\d+)', str(ns).strip(), re.I)
+        if mon:
+            cand = _nsym(f'入-{mon.group(1)}', _pa)
+            if cand in dev2nets:
+                return cand
         return k
     dev_panel = _dev_panel_map(seiban_dir)
     letmap = _letter_panel_map(seiban_dir, dev_panel)
