@@ -797,6 +797,8 @@ _PARTS = [
     {'name':'DGR','aliases':['dgr'],'prefix':True},
     {'name':'RPR','aliases':['rpr'],'prefix':True},
     {'name':'OVGR','aliases':['ovgr'],'prefix':True},
+    {'name':'UVR','aliases':['uvr'],'prefix':True},
+    {'name':'OVR','aliases':['ovr'],'prefix':True},
     {'name':'LG-RY','aliases':['lg-ry'],'prefix':True},
     {'name':'LGR','aliases':['lgr'],'prefix':True},
     {'name':'ZPD','aliases':['zpd'],'prefix':True},
