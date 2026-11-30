@@ -835,6 +835,11 @@ _PARTS = [
 def _detect_main(main_str):
     import re as _re
     n=norm(main_str)
+    # 操作棒・D棒・アースフック棒 等は予備品(98系)/工具であり、断路器(DS)等の機器ではない。
+    #   'ds'別名が "DS棒(1.5M)" に誤マッチして 43401(断路器)を誤計上するのを防ぐ。
+    #   (複数事務所の手本で "DS棒/D棒"=98900 予備品=人が追加領域。機器として自動計上しない)
+    if '棒' in str(main_str):
+        return None,None,False
     # 最優先: M)/B) 接頭辞は norm() で ")" が除去され "mmcb"/"bmcb" になるため、
     #   元文字列(括弧保持)から直接判定する。M)=主幹(盤頭)/B)=分岐。
     #   これが無いと "M)MCB 3P225AF" が分岐(B)扱い→x33 で誤コード(手本はx03 M)主幹)。
@@ -1839,6 +1844,17 @@ def select_one(name, panel='', prev_is_main=False, volt='', symbol='', kw='', gr
     # リモコン設備(65系)は名称直引き(数値属性が無く候補生成に乗らないため)
     _rc=_remocon_code(name)
     if _rc: return R(_rc[0],_rc[1],_rc[2])
+    # LBS相間バリア(オプション)は 43392。'lbs'別名が "LBS相間バリア" に誤マッチして
+    #   43321(LBS本体)を二重計上するのを防ぐ(手本: 複数事務所で相間バリア=43392・§7-3)。○で人が確認。
+    _nn0=unicodedata.normalize('NFKC',str(name))
+    if re.search(r'相間\s*バリア', _nn0) and '43392' in byCode:
+        return R('43392','○','LBS相間バリア(オプション)')
+    # 受変電の固有名アクセサリ(直引き・複数事務所の手本で一意確定)。従来EMPTY(△=取りこぼし)を○で救済。
+    #   操作電源装置(FBW1207)=44091 / パルス検出器=42212。いずれもDB品名が一意。
+    if '操作電源装置' in _nn0 and '44091' in byCode:
+        return R('44091','○','操作電源装置')
+    if 'パルス検出器' in _nn0 and '42212' in byCode:
+        return R('42212','○','パルス検出器')
     # 社内プロのフィードバック由来の直引き(計器盤/DA/27R/UV/EL/接地端子/TM/監視盤/VMC万能ヒューズ)
     _pm=_pro_map(name)
     if _pm:
