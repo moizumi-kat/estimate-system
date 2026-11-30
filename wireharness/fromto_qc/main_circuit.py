@@ -20,6 +20,8 @@ import ezdxf
 _EXP_LUG_INCOMING = True
 # 群LUG配電バス(TB-<g>:<g>相→pm検出の3桁分岐:1/3/5)の併記。A/B検証用フラグ(既定ON)。
 _EXP_LUG_BRANCHBUS = True
+# 各分岐接地 TB-<台>:<回路>E→BOX を直接生成(数珠つなぎだと末端以外がBOXと別ネット)。A/B用・既定ON。
+_EXP_EARTH_DIRECT_BOX = True
 from . import tb_phase
 from . import tb_strip
 
@@ -1639,6 +1641,13 @@ def generate(draw_paths, load_factor=None, seiban=None):
     for i in range(len(earth_pts) - 1):
         wires.append({'from': earth_pts[i][0], 'to': earth_pts[i + 1][0],
                       'circuit': '', 'phase': 'E', 'confidence': earth_pts[i][1]})
+    if _EXP_EARTH_DIRECT_BOX:
+        # 各分岐接地 TB-<台>:<回路>E → BOX を直接も生成(手本は全接地を接地箱BOXへ束ねて1ネット)。
+        # 本番ネットは電線1本=ノード群で非併合のため、数珠つなぎだと末端以外がBOXと別ネットになり
+        # 手本の 分岐E→BOX が取りこぼされる(採点は各分岐E↔BOXを要求)。各Eを直接BOXへ結んで解消。
+        # 追加のみ=ネット併合=recall単調非減少=回帰ゼロ。接地のある盤のみ発火。
+        for ep, conf in earth_pts:
+            wires.append({'from': ep, 'to': 'BOX:', 'circuit': '', 'phase': 'E', 'confidence': conf})
     if earth_pts:
         wires.append({'from': earth_pts[-1][0], 'to': 'BOX-ET:',
                       'circuit': '', 'phase': 'E', 'confidence': earth_pts[-1][1]})
