@@ -589,6 +589,9 @@ def _letter_base_map(seiban_dir):
 _TB_STRIP = True
 # 接地TB端子の回路(端子'401E'→401)を present/hit 候補に加える(接地 回路E→BOX の採点取りこぼし解消)。A/B用・既定ON。
 _TB_EARTH_TERMCIRC = True
+# 主回路の引込/母線給電 TB-<台>:<g>R→MCCB:1 で、本番TB端点に相手(遮断器)回路ノードを追加(端子'1R'に
+# 回路が無く総称畳みされる分を手本TB(相手回路畳み)と一致させる)。加点のみ。A/B用・既定ON。
+_MC_TB_OTHERCIRC = True
 _tb_ctx_cache = {}
 
 # デバッグ: score_production_net の欠落(present欠落/netgap)を収集する(診断用・既定OFF)。
@@ -793,11 +796,22 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
         except Exception:
             mcw = []
 
-        def _mc_nodes(endpoint):
+        def _ep_circ(endpoint):
+            sym, term = (str(endpoint).split(':', 1) + [''])[:2]
+            if _nsym(sym, {}).upper().startswith('TB'):
+                return ''
+            return _circ_num(sym) or _circ_num(term)
+
+        def _mc_nodes(endpoint, other_circ=''):
             sym, term = (str(endpoint).split(':', 1) + [''])[:2]
             s = _nsym(sym, {})
             if s.upper().startswith('TB'):
                 out = {('TB', _circ_num(term) or _circ_num(sym))}
+                if _MC_TB_OTHERCIRC and other_circ:
+                    # 相手端点の回路(給電先 遮断器等)ノードを追加。引込/母線給電 TB-<台>:<g>R→MCCB:1 では
+                    # TB端子('1R')に回路が無く本番は総称('TB','')へ畳むが、採点は手本TBを相手回路で畳む
+                    # (('TB','101'))ため不一致。相手回路ノードを足して一致させる(加点のみ=退行ゼロ)。
+                    out.add(('TB', other_circ))
                 m = re.match(r'TB-?(.+)$', s, re.I)
                 dai = m.group(1) if m else ''
                 if dai and not re.match(r'^仮', dai):
@@ -805,8 +819,9 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
                 return out, None
             return {(s, _fold_term(s, term))}, s
         for w in mcw:
-            na_, da = _mc_nodes(w.get('from', ''))
-            nb_, db = _mc_nodes(w.get('to', ''))
+            fc = _ep_circ(w.get('from', '')); tc = _ep_circ(w.get('to', ''))
+            na_, da = _mc_nodes(w.get('from', ''), other_circ=tc)
+            nb_, db = _mc_nodes(w.get('to', ''), other_circ=fc)
             ns = set(na_) | set(nb_)
             if not ns:
                 continue
