@@ -1,0 +1,1610 @@
+[
+{
+"no": 1,
+"name": "LA_AXR",
+"comment": "補助リレー",
+"big": "A.リレー・タイマー・コイル",
+"mid": "",
+"sml": ""
+},
+{
+"no": 2,
+"name": "LA_BELR",
+"comment": "漏電リレー",
+"big": "A.リレー・タイマー・コイル",
+"mid": "",
+"sml": ""
+},
+{
+"no": 3,
+"name": "LA_TLROFF",
+"comment": "ｵﾌﾃﾞｨﾚｰﾀｲﾏｰ",
+"big": "A.リレー・タイマー・コイル",
+"mid": "",
+"sml": ""
+},
+{
+"no": 4,
+"name": "LA_TLRON",
+"comment": "ｵﾝﾃﾞｨﾚｰﾀｲﾏｰ",
+"big": "A.リレー・タイマー・コイル",
+"mid": "",
+"sml": ""
+},
+{
+"no": 5,
+"name": "LBf_CBE-L",
+"comment": "CP",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 6,
+"name": "LBf_CBE-R",
+"comment": "CP",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 7,
+"name": "LBf_CBE-T",
+"comment": "CP",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 8,
+"name": "LBf_MCT-T_3E",
+"comment": "MG(電磁開閉器) 3E",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 9,
+"name": "LB_DT-2",
+"comment": "DT",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 10,
+"name": "LB_DT-T",
+"comment": "DT",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 11,
+"name": "LB_ELB-T_1",
+"comment": "ELCB",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 12,
+"name": "LB_MCB-T_1",
+"comment": "MCCB",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 13,
+"name": "LB_MCT-T",
+"comment": "MG(電磁開閉器)",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 14,
+"name": "LB_MCT-T_2E",
+"comment": "MG(電磁開閉器) 2E",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 15,
+"name": "LB_MGS-T",
+"comment": "MC(電磁接触器)",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 16,
+"name": "LB_MGS-T_B",
+"comment": "MC(電磁接触器) b接点",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 17,
+"name": "LB_THR",
+"comment": "標準サーマルリレー",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 18,
+"name": "LB_THR_2E",
+"comment": "2E サーマルリレー",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 19,
+"name": "LB_THR_3E",
+"comment": "3E サーマルリレー",
+"big": "B.遮断器・開閉器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 20,
+"name": "@LC_FAN",
+"comment": "換気扇",
+"big": "C.電動負荷記号",
+"mid": "",
+"sml": ""
+},
+{
+"no": 21,
+"name": "LCf_CON_1-1",
+"comment": "ｺﾝｾﾝﾄ",
+"big": "C.電動負荷記号",
+"mid": "",
+"sml": ""
+},
+{
+"no": 22,
+"name": "LC_BELL-L",
+"comment": "ﾍﾞﾙ",
+"big": "C.電動負荷記号",
+"mid": "",
+"sml": ""
+},
+{
+"no": 23,
+"name": "LC_BELL-T",
+"comment": "ﾍﾞﾙ",
+"big": "C.電動負荷記号",
+"mid": "",
+"sml": ""
+},
+{
+"no": 24,
+"name": "LC_BL-L",
+"comment": "ﾌﾞｻﾞｰ",
+"big": "C.電動負荷記号",
+"mid": "",
+"sml": ""
+},
+{
+"no": 25,
+"name": "LC_BZ",
+"comment": "ﾌﾞｻﾞｰ",
+"big": "C.電動負荷記号",
+"mid": "",
+"sml": ""
+},
+{
+"no": 26,
+"name": "LC_CON_2",
+"comment": "ｺﾝｾﾝﾄ",
+"big": "C.電動負荷記号",
+"mid": "",
+"sml": ""
+},
+{
+"no": 27,
+"name": "LC_CON_2E",
+"comment": "ｺﾝｾﾝﾄ(2P接地付)",
+"big": "C.電動負荷記号",
+"mid": "",
+"sml": ""
+},
+{
+"no": 28,
+"name": "LC_CON_3P",
+"comment": "ｺﾝｾﾝﾄ(三相)",
+"big": "C.電動負荷記号",
+"mid": "",
+"sml": ""
+},
+{
+"no": 29,
+"name": "LC_FL-L",
+"comment": "蛍光灯",
+"big": "C.電動負荷記号",
+"mid": "",
+"sml": ""
+},
+{
+"no": 30,
+"name": "LC_FL-T",
+"comment": "蛍光灯",
+"big": "C.電動負荷記号",
+"mid": "",
+"sml": ""
+},
+{
+"no": 31,
+"name": "L1GAM-L",
+"comment": "電流計",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 32,
+"name": "L1GCT-T",
+"comment": "低圧変流器",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 33,
+"name": "L1GFM-L",
+"comment": "周波数計",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 34,
+"name": "L1GVM-L",
+"comment": "電圧計",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 35,
+"name": "L1G_VT_R",
+"comment": "VT(計器用変圧器x2)",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 36,
+"name": "LG3_CT_1-4",
+"comment": "低圧変流器",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 37,
+"name": "LG_A-AS_2",
+"comment": "切替付電流計",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 38,
+"name": "LG_DA",
+"comment": "需要電流計",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 39,
+"name": "LG_DW",
+"comment": "需要電力計",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 40,
+"name": "LG_FM",
+"comment": "周波数計",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 41,
+"name": "LG_HA",
+"comment": "高調波電流計",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 42,
+"name": "LG_HV",
+"comment": "高調波電圧計",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 43,
+"name": "LG_MDA",
+"comment": "最大需要電流計",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 44,
+"name": "LG_V-VS_2",
+"comment": "切替付電圧計",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 45,
+"name": "LG_VARM",
+"comment": "無効電力計",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 46,
+"name": "LG_VT_L",
+"comment": "VT(計器用変圧器x2)",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 47,
+"name": "LG_VT_R",
+"comment": "VT(計器用変圧器x2)",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 48,
+"name": "LH_ELR",
+"comment": "漏電保護リレー",
+"big": "G.計器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 49,
+"name": "LG_A_TD",
+"comment": "A/TD",
+"big": "G.計器",
+"mid": "TD",
+"sml": ""
+},
+{
+"no": 50,
+"name": "LG_F_TD",
+"comment": "F/TD",
+"big": "G.計器",
+"mid": "TD",
+"sml": ""
+},
+{
+"no": 51,
+"name": "LG_M_TD",
+"comment": "M/TD",
+"big": "G.計器",
+"mid": "TD",
+"sml": ""
+},
+{
+"no": 52,
+"name": "LG_PF_TD",
+"comment": "PF/TD",
+"big": "G.計器",
+"mid": "TD",
+"sml": ""
+},
+{
+"no": 53,
+"name": "LG_Var_TD",
+"comment": "Var/TD",
+"big": "G.計器",
+"mid": "TD",
+"sml": ""
+},
+{
+"no": 54,
+"name": "LG_V_TD",
+"comment": "V/TD",
+"big": "G.計器",
+"mid": "TD",
+"sml": ""
+},
+{
+"no": 55,
+"name": "LG_W_TD",
+"comment": "W/TD",
+"big": "G.計器",
+"mid": "TD",
+"sml": ""
+},
+{
+"no": 56,
+"name": "LG_WHM-T",
+"comment": "電力量計(未検定)",
+"big": "G.計器",
+"mid": "WHM",
+"sml": ""
+},
+{
+"no": 57,
+"name": "LG_WHMP-T",
+"comment": "電力量計(パルス出力・未検定)",
+"big": "G.計器",
+"mid": "WHM",
+"sml": ""
+},
+{
+"no": 58,
+"name": "LG_WHMR-T",
+"comment": "電力量計(検定付)",
+"big": "G.計器",
+"mid": "WHM",
+"sml": ""
+},
+{
+"no": 59,
+"name": "LG_WHMRP-T",
+"comment": "電力量計(パルス出力・検定付)",
+"big": "G.計器",
+"mid": "WHM",
+"sml": ""
+},
+{
+"no": 60,
+"name": "LG_WHMS-T",
+"comment": "電力量計<逆転防止装置付>",
+"big": "G.計器",
+"mid": "WHM",
+"sml": ""
+},
+{
+"no": 61,
+"name": "LH_LA",
+"comment": "避雷器",
+"big": "H.高圧機器",
+"mid": "LA",
+"sml": ""
+},
+{
+"no": 62,
+"name": "LH_LA1",
+"comment": "避雷器",
+"big": "H.高圧機器",
+"mid": "LA",
+"sml": ""
+},
+{
+"no": 63,
+"name": "LH_LAD",
+"comment": "断路形避雷器",
+"big": "H.高圧機器",
+"mid": "LA",
+"sml": ""
+},
+{
+"no": 64,
+"name": "LH_LAD1",
+"comment": "断路形避雷器",
+"big": "H.高圧機器",
+"mid": "LA",
+"sml": ""
+},
+{
+"no": 65,
+"name": "LH_LA_H",
+"comment": "避雷器(引出形)",
+"big": "H.高圧機器",
+"mid": "LA",
+"sml": ""
+},
+{
+"no": 66,
+"name": "LL_PC",
+"comment": "高圧カットアウト（ヒューズ付）",
+"big": "H.高圧機器",
+"mid": "PCS",
+"sml": ""
+},
+{
+"no": 67,
+"name": "LL_PC1",
+"comment": "高圧カットアウト（素通し）",
+"big": "H.高圧機器",
+"mid": "PCS",
+"sml": ""
+},
+{
+"no": 68,
+"name": "LL_PF",
+"comment": "電力ヒューズ",
+"big": "H.高圧機器",
+"mid": "PF･F[ﾋｭｰｽﾞ類]",
+"sml": ""
+},
+{
+"no": 69,
+"name": "LH_VTH_L",
+"comment": "VT(計器用変圧器x2(引出形))",
+"big": "H.高圧機器",
+"mid": "VT",
+"sml": ""
+},
+{
+"no": 70,
+"name": "LH_ZCT-T",
+"comment": "零相変流器",
+"big": "H.高圧機器",
+"mid": "ZCT",
+"sml": ""
+},
+{
+"no": 71,
+"name": "LH_ZPD",
+"comment": "零相電圧検出装置",
+"big": "H.高圧機器",
+"mid": "ZPD",
+"sml": ""
+},
+{
+"no": 72,
+"name": "LH_ZPD1",
+"comment": "零相電圧検出装置",
+"big": "H.高圧機器",
+"mid": "ZPD",
+"sml": ""
+},
+{
+"no": 73,
+"name": "LH_ZPDH",
+"comment": "零相電圧検出装置(引出形)",
+"big": "H.高圧機器",
+"mid": "ZPD",
+"sml": ""
+},
+{
+"no": 74,
+"name": "LH_ZPDH1",
+"comment": "零相電圧検出装置(引出形)",
+"big": "H.高圧機器",
+"mid": "ZPD",
+"sml": ""
+},
+{
+"no": 75,
+"name": "LH_GV",
+"comment": "GV (絶縁監視電圧発生器)",
+"big": "H.高圧機器",
+"mid": "絶縁監視装置",
+"sml": ""
+},
+{
+"no": 76,
+"name": "LH_27",
+"comment": "UVR 27(不足電力継電器)",
+"big": "H.高圧機器",
+"mid": "継電器類",
+"sml": ""
+},
+{
+"no": 77,
+"name": "LH_51",
+"comment": "OVR 59(過電圧継電器)",
+"big": "H.高圧機器",
+"mid": "継電器類",
+"sml": ""
+},
+{
+"no": 78,
+"name": "LH_51G",
+"comment": "GR 51G(地絡継電器)",
+"big": "H.高圧機器",
+"mid": "継電器類",
+"sml": ""
+},
+{
+"no": 79,
+"name": "LH_59",
+"comment": "OVR 59過電圧継電器",
+"big": "H.高圧機器",
+"mid": "継電器類",
+"sml": ""
+},
+{
+"no": 80,
+"name": "LH_64",
+"comment": "OVGR 64(地絡過電圧継電器)",
+"big": "H.高圧機器",
+"mid": "継電器類",
+"sml": ""
+},
+{
+"no": 81,
+"name": "LH_67G",
+"comment": "DGR 67G(地絡方向継電器)",
+"big": "H.高圧機器",
+"mid": "継電器類",
+"sml": ""
+},
+{
+"no": 82,
+"name": "LH_67P-64",
+"comment": "RPR＋OVGR 67P＋64(逆電力＋地絡過電圧継電器)",
+"big": "H.高圧機器",
+"mid": "継電器類",
+"sml": ""
+},
+{
+"no": 83,
+"name": "LH_91Q",
+"comment": "仙台91Q(自動力率調整装置)",
+"big": "H.高圧機器",
+"mid": "継電器類",
+"sml": ""
+},
+{
+"no": 84,
+"name": "LH_CTD",
+"comment": "CTD(コンデンサ引外し電源装置)",
+"big": "H.高圧機器",
+"mid": "継電器類",
+"sml": ""
+},
+{
+"no": 85,
+"name": "LH_3PDS",
+"comment": "DS(三極断路器)",
+"big": "H.高圧機器",
+"mid": "高圧遮断器・開閉器類",
+"sml": "DS"
+},
+{
+"no": 86,
+"name": "LH_DS",
+"comment": "DS(断路器x3)",
+"big": "H.高圧機器",
+"mid": "高圧遮断器・開閉器類",
+"sml": "DS"
+},
+{
+"no": 87,
+"name": "LH_LBS",
+"comment": "LBS(負荷開閉器(ヒューズ付))",
+"big": "H.高圧機器",
+"mid": "高圧遮断器・開閉器類",
+"sml": "LBS"
+},
+{
+"no": 88,
+"name": "LH_VCBH_T",
+"comment": "VCB(遮断器(引出し形))",
+"big": "H.高圧機器",
+"mid": "高圧遮断器・開閉器類",
+"sml": "VCB"
+},
+{
+"no": 89,
+"name": "LH_VCBO_T",
+"comment": "VCB(遮断器(OCR内蔵))",
+"big": "H.高圧機器",
+"mid": "高圧遮断器・開閉器類",
+"sml": "VCB"
+},
+{
+"no": 90,
+"name": "LL_VMC",
+"comment": "VMC",
+"big": "H.高圧機器",
+"mid": "高圧遮断器・開閉器類",
+"sml": "VMC"
+},
+{
+"no": 91,
+"name": "LL_VMCF",
+"comment": "VMC(ヒューズ付 固定形)",
+"big": "H.高圧機器",
+"mid": "高圧遮断器・開閉器類",
+"sml": "VMC"
+},
+{
+"no": 92,
+"name": "LL_VMCFH",
+"comment": "VMC(ヒューズ付引出し形)",
+"big": "H.高圧機器",
+"mid": "高圧遮断器・開閉器類",
+"sml": "VMC"
+},
+{
+"no": 93,
+"name": "LL_VMCH",
+"comment": "VMC(引出し形)",
+"big": "H.高圧機器",
+"mid": "高圧遮断器・開閉器類",
+"sml": "VMC"
+},
+{
+"no": 94,
+"name": "LH_ASSH_L",
+"comment": "高圧MCDT（引出し形）",
+"big": "H.高圧機器",
+"mid": "高圧遮断器・開閉器類",
+"sml": "VSS"
+},
+{
+"no": 95,
+"name": "LH_ASS_L",
+"comment": "高圧MCDT",
+"big": "H.高圧機器",
+"mid": "高圧遮断器・開閉器類",
+"sml": "VSS"
+},
+{
+"no": 96,
+"name": "LH_VSSH_L",
+"comment": "VSS（引出し形）",
+"big": "H.高圧機器",
+"mid": "高圧遮断器・開閉器類",
+"sml": "VSS"
+},
+{
+"no": 97,
+"name": "LH_VSS_L",
+"comment": "VSS",
+"big": "H.高圧機器",
+"mid": "高圧遮断器・開閉器類",
+"sml": "VSS"
+},
+{
+"no": 98,
+"name": "LL_LD-L",
+"comment": "漏電火災警報器",
+"big": "L.低圧機器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 99,
+"name": "LL_MCDT",
+"comment": "双投形電磁接触器",
+"big": "L.低圧機器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 100,
+"name": "LL_OPTR-L",
+"comment": "操作用TR",
+"big": "L.低圧機器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 101,
+"name": "LL_PS-T",
+"comment": "PS (パワーサプライ)",
+"big": "L.低圧機器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 102,
+"name": "LL_SC",
+"comment": "電力用コンデンサ",
+"big": "L.低圧機器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 103,
+"name": "LL_SR",
+"comment": "高圧直列リアクトル",
+"big": "L.低圧機器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 104,
+"name": "LL_TR1",
+"comment": "単相変圧器",
+"big": "L.低圧機器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 105,
+"name": "LL_TR3_DD",
+"comment": "三相変圧器（Δ-Δ）",
+"big": "L.低圧機器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 106,
+"name": "LL_TR3_DS",
+"comment": "三相変圧器（Δ-Ｙ）",
+"big": "L.低圧機器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 107,
+"name": "LL_TR3_SD",
+"comment": "三相変圧器（Ｙ-Δ）",
+"big": "L.低圧機器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 108,
+"name": "LL_TR3_SS",
+"comment": "三相変圧器（Ｙ-Ｙ）",
+"big": "L.低圧機器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 109,
+"name": "LL_TR_ST",
+"comment": "スコット結線変圧器",
+"big": "L.低圧機器",
+"mid": "",
+"sml": ""
+},
+{
+"no": 110,
+"name": "LH_SPD",
+"comment": "SPD(サージ防護デバイス)クラスⅡ 制分",
+"big": "L.低圧機器",
+"mid": "SPD",
+"sml": ""
+},
+{
+"no": 111,
+"name": "LO_AS_07-12-07",
+"comment": "AS(電流計切替ｽｲｯﾁ)",
+"big": "O.操作表示器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 112,
+"name": "LO_VS_07-12-05",
+"comment": "VS(電圧計切替ｽｲｯﾁ)",
+"big": "O.操作表示器類",
+"mid": "",
+"sml": ""
+},
+{
+"no": 113,
+"name": "_LS_A--T",
+"comment": "a接点",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 114,
+"name": "_LS_A-FRL",
+"comment": "a接点(ﾌﾘｯｶ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 115,
+"name": "_LS_A-FRT",
+"comment": "a接点(ﾌﾘｯｶ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 116,
+"name": "_LS_A-ISL",
+"comment": "a接点(瞬時のみ動作)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 117,
+"name": "_LS_A-IST",
+"comment": "a接点(瞬時復帰)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 118,
+"name": "_LS_A-LIL",
+"comment": "a接点(ﾘﾐｯﾄｽｲｯﾁ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 119,
+"name": "_LS_A-LIT",
+"comment": "a接点(ﾘﾐｯﾄｽｲｯﾁ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 120,
+"name": "_LS_A-OFL",
+"comment": "a接点(ｵﾌﾃﾞｨﾚｰ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 121,
+"name": "_LS_A-OFT",
+"comment": "a接点(ｵﾌﾃﾞｨﾚｰ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 122,
+"name": "_LS_A-ONL",
+"comment": "a接点(ｵﾝﾃﾞｨﾚｰ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 123,
+"name": "_LS_A-ONT",
+"comment": "a接点(ｵﾝﾃﾞｨﾚｰ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 124,
+"name": "_LS_A-THL",
+"comment": "a接点(温度ｽｲｯﾁ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 125,
+"name": "_LS_A-THT",
+"comment": "a接点(温度ｽｲｯﾁ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 126,
+"name": "_LS_A-TML",
+"comment": "a接点(ｻｰﾏﾙ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 127,
+"name": "_LS_A-TMT",
+"comment": "a接点(ｻｰﾏﾙ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 128,
+"name": "_LS_AA-L",
+"comment": "a接点(自動復帰)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 129,
+"name": "_LS_AA-T",
+"comment": "a接点(自動復帰)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 130,
+"name": "_LS_AH-L",
+"comment": "a接点(手動復帰)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 131,
+"name": "_LS_AH-T",
+"comment": "a接点(手動復帰)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 132,
+"name": "_LS_B--L",
+"comment": "b接点",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 133,
+"name": "_LS_B--T",
+"comment": "b接点",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 134,
+"name": "_LS_B-FRL",
+"comment": "b接点(ﾌﾘｯｶ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 135,
+"name": "_LS_B-FRT",
+"comment": "b接点(ﾌﾘｯｶ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 136,
+"name": "_LS_B-LIL",
+"comment": "b接点(ﾘﾐｯﾄｽｲｯﾁ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 137,
+"name": "_LS_B-LIT",
+"comment": "b接点(ﾘﾐｯﾄｽｲｯﾁ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 138,
+"name": "_LS_B-OFL",
+"comment": "b接点(ｵﾌﾃﾞｨﾚｰ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 139,
+"name": "_LS_B-OFT",
+"comment": "b接点(ｵﾌﾃﾞｨﾚｰ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 140,
+"name": "_LS_B-ONL",
+"comment": "b接点(ｵﾝﾃﾞｨﾚｰ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 141,
+"name": "_LS_B-ONT",
+"comment": "b接点(ｵﾝﾃﾞｨﾚｰ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 142,
+"name": "_LS_B-THL",
+"comment": "b接点(温度ｽｲｯﾁ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 143,
+"name": "_LS_B-THT",
+"comment": "b接点(温度ｽｲｯﾁ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 144,
+"name": "_LS_B-TML",
+"comment": "b接点(ｻｰﾏﾙ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 145,
+"name": "_LS_B-TMT",
+"comment": "b接点(ｻｰﾏﾙ)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 146,
+"name": "_LS_BA-L",
+"comment": "b接点(自動復帰)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 147,
+"name": "_LS_BA-T",
+"comment": "b接点(自動復帰)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 148,
+"name": "_LS_BH-L",
+"comment": "b接点(手動復帰)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 149,
+"name": "_LS_BH-T",
+"comment": "b接点(手動復帰)",
+"big": "S.接点",
+"mid": "",
+"sml": ""
+},
+{
+"no": 150,
+"name": "LSf_AAPSL",
+"comment": "PBS a接点(ﾌﾟﾗﾝﾄ用)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 151,
+"name": "LSf_AAPST",
+"comment": "PBS a接点(ﾌﾟﾗﾝﾄ用)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 152,
+"name": "LSf_BAPSL",
+"comment": "PBS b接点(ﾌﾟﾗﾝﾄ用)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 153,
+"name": "LSf_BAPST",
+"comment": "PBS b接点(ﾌﾟﾗﾝﾄ用)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 154,
+"name": "LS_A-ATL",
+"comment": "a接点(電動操作)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 155,
+"name": "LS_A-ATT",
+"comment": "a接点(電動操作)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 156,
+"name": "LS_A-FLT",
+"comment": "a接点(ﾌﾛｰﾄ)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 157,
+"name": "LS_A-LIT",
+"comment": "a接点(ﾘﾐｯﾄｽｲｯﾁ) ｻｰﾓｽﾀｯﾄ",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 158,
+"name": "LS_A-LIT_a",
+"comment": "a接点(ﾘﾐｯﾄｽｲｯﾁ)外部発停用",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 159,
+"name": "LS_A-MNL",
+"comment": "a接点(手動操作<一般>)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 160,
+"name": "LS_A-MNT",
+"comment": "a接点(手動操作)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 161,
+"name": "LS_A-ROL",
+"comment": "a接点(ひねり操作ロック付)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 162,
+"name": "LS_A-ROT",
+"comment": "COS(ロック付き)a接点",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 163,
+"name": "LS_A-TH",
+"comment": "TH (ｻｰﾓｽﾀｯﾄ) a接点",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 164,
+"name": "LS_A-THT",
+"comment": "a接点(温度ｽｲｯﾁ)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 165,
+"name": "LS_AAPSL",
+"comment": "PBS a接点",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 166,
+"name": "LS_AAPST",
+"comment": "PBS a接点",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 167,
+"name": "LS_AAPST_C",
+"comment": "PBS a接点(自動用)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 168,
+"name": "LS_AH-T",
+"comment": "a接点(手動復帰)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 169,
+"name": "LS_AHROB_C",
+"comment": "COS(手動復帰)a接点(自動用)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 170,
+"name": "LS_B-ATL",
+"comment": "b接点(電動操作)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 171,
+"name": "LS_B-ATT",
+"comment": "b接点(電動操作)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 172,
+"name": "LS_B-FLT",
+"comment": "b接点(ﾌﾛｰﾄ)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 173,
+"name": "LS_B-HL",
+"comment": "b接点(引出式)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 174,
+"name": "LS_B-LIT",
+"comment": "b接点(ﾘﾐｯﾄｽｲｯﾁ) ｻｰﾓｽﾀｯﾄ",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 175,
+"name": "LS_B-MNL",
+"comment": "b接点(手動操作)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 176,
+"name": "LS_B-MNT",
+"comment": "b接点(手動操作)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 177,
+"name": "LS_B-ROL",
+"comment": "b接点(ひねり操作ロック付)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 178,
+"name": "LS_B-ROT",
+"comment": "COS(ロック付き)b接点",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 179,
+"name": "LS_B-THT",
+"comment": "b接点(温度ｽｲｯﾁ)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 180,
+"name": "LS_BAPSL",
+"comment": "b接点(押ﾎﾞﾀﾝ)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 181,
+"name": "LS_BAPST",
+"comment": "PBS b接点",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 182,
+"name": "LS_BAPST_C",
+"comment": "PBS b接点(自動用)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 183,
+"name": "LS_BHROT_C",
+"comment": "COS(手動復帰)b接点(自動用)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 184,
+"name": "LS_CHROB",
+"comment": "COS(3ノッチ)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 185,
+"name": "LS_COS2_2A",
+"comment": "COS(2ノッチ)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 186,
+"name": "LS_COS3-R",
+"comment": "COS3_R",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 187,
+"name": "LS_COS3-R_C",
+"comment": "COS3_R(自動用)",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 188,
+"name": "LS_COS3_3A_C",
+"comment": "COS(3ノッチ)自動用",
+"big": "S.接点",
+"mid": "_S.接点（部品属性付き）",
+"sml": ""
+},
+{
+"no": 189,
+"name": "LT_C-T",
+"comment": "コンデンサ",
+"big": "T.変圧器.SC",
+"mid": "",
+"sml": ""
+},
+{
+"no": 190,
+"name": "LT_SC-L",
+"comment": "コンデンサ",
+"big": "T.変圧器.SC",
+"mid": "",
+"sml": ""
+},
+{
+"no": 191,
+"name": "LT_SC-T",
+"comment": "コンデンサ",
+"big": "T.変圧器.SC",
+"mid": "",
+"sml": ""
+},
+{
+"no": 192,
+"name": "LT_TR-T",
+"comment": "小型変圧器",
+"big": "T.変圧器.SC",
+"mid": "",
+"sml": ""
+},
+{
+"no": 193,
+"name": "LZ_OPTR-T",
+"comment": "操作用TR",
+"big": "T.変圧器.SC",
+"mid": "",
+"sml": ""
+},
+{
+"no": 194,
+"name": "LH_CTT",
+"comment": "CTT(電流試験用端子)",
+"big": "U.端子",
+"mid": "",
+"sml": ""
+},
+{
+"no": 195,
+"name": "LH_VTT",
+"comment": "VTT(電圧試験用端子)",
+"big": "U.端子",
+"mid": "",
+"sml": ""
+},
+{
+"no": 196,
+"name": "LU_FBU",
+"comment": "可とう導体",
+"big": "U.端子",
+"mid": "",
+"sml": ""
+},
+{
+"no": 197,
+"name": "_LU0005",
+"comment": "接地端子",
+"big": "U.端子",
+"mid": "",
+"sml": ""
+},
+{
+"no": 198,
+"name": "LZ_DIODE-L",
+"comment": "ﾀﾞｲｵｰﾄﾞ",
+"big": "Z.その他",
+"mid": "",
+"sml": ""
+},
+{
+"no": 199,
+"name": "LZ_DIODE-T",
+"comment": "ﾀﾞｲｵｰﾄﾞ",
+"big": "Z.その他",
+"mid": "",
+"sml": ""
+},
+{
+"no": 200,
+"name": "LZ_FUSE_T",
+"comment": "ﾋｭｰｽﾞ",
+"big": "Z.その他",
+"mid": "",
+"sml": ""
+},
+{
+"no": 201,
+"name": "LZ_FUSE_Y",
+"comment": "ﾋｭｰｽﾞ",
+"big": "Z.その他",
+"mid": "",
+"sml": ""
+}
+]

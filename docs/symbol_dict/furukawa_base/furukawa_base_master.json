@@ -1,0 +1,1941 @@
+{
+ "title": "古川標準 基本マスター(機器=基本[古川]+JIS/JEM+積算DBコード+別名[派生])",
+ "note": "見積の名寄せ背骨。古川記号を機器へ束ね、既存辞書のJIS/コード/別名と結合。派生(設計事務所別)は variants に追加していく。",
+ "devices": [
+  {
+   "device": "コンセント",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 21,
+     "name": "LCf_CON_1-1",
+     "comment": "ｺﾝｾﾝﾄ",
+     "category": "C.電動負荷記号",
+     "mid": ""
+    },
+    {
+     "no": 26,
+     "name": "LC_CON_2",
+     "comment": "ｺﾝｾﾝﾄ",
+     "category": "C.電動負荷記号",
+     "mid": ""
+    },
+    {
+     "no": 27,
+     "name": "LC_CON_2E",
+     "comment": "ｺﾝｾﾝﾄ(2P接地付)",
+     "category": "C.電動負荷記号",
+     "mid": ""
+    },
+    {
+     "no": 28,
+     "name": "LC_CON_3P",
+     "comment": "ｺﾝｾﾝﾄ(三相)",
+     "category": "C.電動負荷記号",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "コンデンサ引外し電源(CTD)",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 84,
+     "name": "LH_CTD",
+     "comment": "CTD(コンデンサ引外し電源装置)",
+     "category": "H.高圧機器",
+     "mid": "継電器類"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "サーキットプロテクタ",
+   "jis_no": "07-13-05",
+   "db_code_family": "CP",
+   "aliases": [
+    "CP"
+   ],
+   "furukawa_base": [
+    {
+     "no": 5,
+     "name": "LBf_CBE-L",
+     "comment": "CP",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    },
+    {
+     "no": 6,
+     "name": "LBf_CBE-R",
+     "comment": "CP",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    },
+    {
+     "no": 7,
+     "name": "LBf_CBE-T",
+     "comment": "CP",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "サージ防護デバイス",
+   "jis_no": "",
+   "db_code_family": "SPD(§10-1・クラスI/II)",
+   "aliases": [
+    "SPD"
+   ],
+   "furukawa_base": [
+    {
+     "no": 110,
+     "name": "LH_SPD",
+     "comment": "SPD(サージ防護デバイス)クラスⅡ 制分",
+     "category": "L.低圧機器",
+     "mid": "SPD"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "サーマルリレー",
+   "jis_no": "07-15-21",
+   "db_code_family": "保護",
+   "aliases": [
+    "TH",
+    "THR",
+    "ThOC"
+   ],
+   "furukawa_base": [
+    {
+     "no": 17,
+     "name": "LB_THR",
+     "comment": "標準サーマルリレー",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    },
+    {
+     "no": 18,
+     "name": "LB_THR_2E",
+     "comment": "2E サーマルリレー",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    },
+    {
+     "no": 19,
+     "name": "LB_THR_3E",
+     "comment": "3E サーマルリレー",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "セレクタ/切換スイッチ",
+   "jis_no": "",
+   "db_code_family": "42003/42014に内包",
+   "aliases": [
+    "SES",
+    "SS",
+    "VS(電圧計)",
+    "AS(電流計)"
+   ],
+   "furukawa_base": [
+    {
+     "no": 44,
+     "name": "LG_V-VS_2",
+     "comment": "切替付電圧計",
+     "category": "G.計器",
+     "mid": ""
+    },
+    {
+     "no": 112,
+     "name": "LO_VS_07-12-05",
+     "comment": "VS(電圧計切替ｽｲｯﾁ)",
+     "category": "O.操作表示器類",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "タイマー(DT)",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 9,
+     "name": "LB_DT-2",
+     "comment": "DT",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    },
+    {
+     "no": 10,
+     "name": "LB_DT-T",
+     "comment": "DT",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "ダイオード",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 198,
+     "name": "LZ_DIODE-L",
+     "comment": "ﾀﾞｲｵｰﾄﾞ",
+     "category": "Z.その他",
+     "mid": ""
+    },
+    {
+     "no": 199,
+     "name": "LZ_DIODE-T",
+     "comment": "ﾀﾞｲｵｰﾄﾞ",
+     "category": "Z.その他",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "トランスデューサ",
+   "jis_no": "",
+   "db_code_family": "計装(4-20mA)",
+   "aliases": [
+    "TD"
+   ],
+   "furukawa_base": [
+    {
+     "no": 49,
+     "name": "LG_A_TD",
+     "comment": "A/TD",
+     "category": "G.計器",
+     "mid": "TD"
+    },
+    {
+     "no": 50,
+     "name": "LG_F_TD",
+     "comment": "F/TD",
+     "category": "G.計器",
+     "mid": "TD"
+    },
+    {
+     "no": 51,
+     "name": "LG_M_TD",
+     "comment": "M/TD",
+     "category": "G.計器",
+     "mid": "TD"
+    },
+    {
+     "no": 52,
+     "name": "LG_PF_TD",
+     "comment": "PF/TD",
+     "category": "G.計器",
+     "mid": "TD"
+    },
+    {
+     "no": 53,
+     "name": "LG_Var_TD",
+     "comment": "Var/TD",
+     "category": "G.計器",
+     "mid": "TD"
+    },
+    {
+     "no": 54,
+     "name": "LG_V_TD",
+     "comment": "V/TD",
+     "category": "G.計器",
+     "mid": "TD"
+    },
+    {
+     "no": 55,
+     "name": "LG_W_TD",
+     "comment": "W/TD",
+     "category": "G.計器",
+     "mid": "TD"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "ヒューズ(低圧)",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 200,
+     "name": "LZ_FUSE_T",
+     "comment": "ﾋｭｰｽﾞ",
+     "category": "Z.その他",
+     "mid": ""
+    },
+    {
+     "no": 201,
+     "name": "LZ_FUSE_Y",
+     "comment": "ﾋｭｰｽﾞ",
+     "category": "Z.その他",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "ブザー",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 24,
+     "name": "LC_BL-L",
+     "comment": "ﾌﾞｻﾞｰ",
+     "category": "C.電動負荷記号",
+     "mid": ""
+    },
+    {
+     "no": 25,
+     "name": "LC_BZ",
+     "comment": "ﾌﾞｻﾞｰ",
+     "category": "C.電動負荷記号",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "ベル",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 22,
+     "name": "LC_BELL-L",
+     "comment": "ﾍﾞﾙ",
+     "category": "C.電動負荷記号",
+     "mid": ""
+    },
+    {
+     "no": 23,
+     "name": "LC_BELL-T",
+     "comment": "ﾍﾞﾙ",
+     "category": "C.電動負荷記号",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "リレー/タイマー/コイル",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 1,
+     "name": "LA_AXR",
+     "comment": "補助リレー",
+     "category": "A.リレー・タイマー・コイル",
+     "mid": ""
+    },
+    {
+     "no": 2,
+     "name": "LA_BELR",
+     "comment": "漏電リレー",
+     "category": "A.リレー・タイマー・コイル",
+     "mid": ""
+    },
+    {
+     "no": 3,
+     "name": "LA_TLROFF",
+     "comment": "ｵﾌﾃﾞｨﾚｰﾀｲﾏｰ",
+     "category": "A.リレー・タイマー・コイル",
+     "mid": ""
+    },
+    {
+     "no": 4,
+     "name": "LA_TLRON",
+     "comment": "ｵﾝﾃﾞｨﾚｰﾀｲﾏｰ",
+     "category": "A.リレー・タイマー・コイル",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "不足電圧継電器",
+   "jis_no": "JEM1090(器具番号)",
+   "db_code_family": "継電器",
+   "aliases": [
+    "UVR",
+    "UV"
+   ],
+   "furukawa_base": [
+    {
+     "no": 76,
+     "name": "LH_27",
+     "comment": "UVR 27(不足電力継電器)",
+     "category": "H.高圧機器",
+     "mid": "継電器類"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "低圧地絡継電器",
+   "jis_no": "JEM1090(器具番号)",
+   "db_code_family": "46系",
+   "aliases": [
+    "LGR",
+    "GR"
+   ],
+   "furukawa_base": [
+    {
+     "no": 78,
+     "name": "LH_51G",
+     "comment": "GR 51G(地絡継電器)",
+     "category": "H.高圧機器",
+     "mid": "継電器類"
+    },
+    {
+     "no": 80,
+     "name": "LH_64",
+     "comment": "OVGR 64(地絡過電圧継電器)",
+     "category": "H.高圧機器",
+     "mid": "継電器類"
+    },
+    {
+     "no": 81,
+     "name": "LH_67G",
+     "comment": "DGR 67G(地絡方向継電器)",
+     "category": "H.高圧機器",
+     "mid": "継電器類"
+    },
+    {
+     "no": 82,
+     "name": "LH_67P-64",
+     "comment": "RPR＋OVGR 67P＋64(逆電力＋地絡過電圧継電器)",
+     "category": "H.高圧機器",
+     "mid": "継電器類"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "動力用MCCB/配線用遮断器",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 12,
+     "name": "LB_MCB-T_1",
+     "comment": "MCCB",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "周波数計",
+   "jis_no": "08系(計器丸)",
+   "db_code_family": "42系",
+   "aliases": [
+    "Hz",
+    "f"
+   ],
+   "furukawa_base": [
+    {
+     "no": 33,
+     "name": "L1GFM-L",
+     "comment": "周波数計",
+     "category": "G.計器",
+     "mid": ""
+    },
+    {
+     "no": 40,
+     "name": "LG_FM",
+     "comment": "周波数計",
+     "category": "G.計器",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "変圧器(単相/三相/スコット)",
+   "jis_no": "06-09-01",
+   "db_code_family": "17系(低圧セット)/45000-45039(高圧支給)",
+   "aliases": [
+    "TR",
+    "T",
+    "Tr",
+    "SCTT(スコット)"
+   ],
+   "furukawa_base": [
+    {
+     "no": 35,
+     "name": "L1G_VT_R",
+     "comment": "VT(計器用変圧器x2)",
+     "category": "G.計器",
+     "mid": ""
+    },
+    {
+     "no": 46,
+     "name": "LG_VT_L",
+     "comment": "VT(計器用変圧器x2)",
+     "category": "G.計器",
+     "mid": ""
+    },
+    {
+     "no": 47,
+     "name": "LG_VT_R",
+     "comment": "VT(計器用変圧器x2)",
+     "category": "G.計器",
+     "mid": ""
+    },
+    {
+     "no": 100,
+     "name": "LL_OPTR-L",
+     "comment": "操作用TR",
+     "category": "L.低圧機器",
+     "mid": ""
+    },
+    {
+     "no": 104,
+     "name": "LL_TR1",
+     "comment": "単相変圧器",
+     "category": "L.低圧機器",
+     "mid": ""
+    },
+    {
+     "no": 105,
+     "name": "LL_TR3_DD",
+     "comment": "三相変圧器（Δ-Δ）",
+     "category": "L.低圧機器",
+     "mid": ""
+    },
+    {
+     "no": 106,
+     "name": "LL_TR3_DS",
+     "comment": "三相変圧器（Δ-Ｙ）",
+     "category": "L.低圧機器",
+     "mid": ""
+    },
+    {
+     "no": 107,
+     "name": "LL_TR3_SD",
+     "comment": "三相変圧器（Ｙ-Δ）",
+     "category": "L.低圧機器",
+     "mid": ""
+    },
+    {
+     "no": 108,
+     "name": "LL_TR3_SS",
+     "comment": "三相変圧器（Ｙ-Ｙ）",
+     "category": "L.低圧機器",
+     "mid": ""
+    },
+    {
+     "no": 109,
+     "name": "LL_TR_ST",
+     "comment": "スコット結線変圧器",
+     "category": "L.低圧機器",
+     "mid": ""
+    },
+    {
+     "no": 192,
+     "name": "LT_TR-T",
+     "comment": "小型変圧器",
+     "category": "T.変圧器.SC",
+     "mid": ""
+    },
+    {
+     "no": 193,
+     "name": "LZ_OPTR-T",
+     "comment": "操作用TR",
+     "category": "T.変圧器.SC",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "変流器",
+   "jis_no": "06-09-10",
+   "db_code_family": "44系/72系(低圧CT)",
+   "aliases": [
+    "CT"
+   ],
+   "furukawa_base": [
+    {
+     "no": 32,
+     "name": "L1GCT-T",
+     "comment": "低圧変流器",
+     "category": "G.計器",
+     "mid": ""
+    },
+    {
+     "no": 36,
+     "name": "LG3_CT_1-4",
+     "comment": "低圧変流器",
+     "category": "G.計器",
+     "mid": ""
+    },
+    {
+     "no": 194,
+     "name": "LH_CTT",
+     "comment": "CTT(電流試験用端子)",
+     "category": "U.端子",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "換気扇",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 20,
+     "name": "@LC_FAN",
+     "comment": "換気扇",
+     "category": "C.電動負荷記号",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "断路器",
+   "jis_no": "07-13-06",
+   "db_code_family": "43401-43421",
+   "aliases": [
+    "DS"
+   ],
+   "furukawa_base": [
+    {
+     "no": 85,
+     "name": "LH_3PDS",
+     "comment": "DS(三極断路器)",
+     "category": "H.高圧機器",
+     "mid": "高圧遮断器・開閉器類"
+    },
+    {
+     "no": 86,
+     "name": "LH_DS",
+     "comment": "DS(断路器x3)",
+     "category": "H.高圧機器",
+     "mid": "高圧遮断器・開閉器類"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "漏電火災警報器(LD)",
+   "jis_no": "",
+   "db_code_family": "盤積算の対象外＝漏電火災警報設備(消防法/防災)。db.json該当なし。盤内の漏電警報機能ならELR(46410)で代替。※対象外でよいか茂泉様確認",
+   "aliases": [
+    "LD"
+   ],
+   "furukawa_base": [
+    {
+     "no": 98,
+     "name": "LL_LD-L",
+     "comment": "漏電火災警報器",
+     "category": "L.低圧機器",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "漏電継電器",
+   "jis_no": "JEM1090(器具番号)",
+   "db_code_family": "独立新規不要。文脈で選定: 低圧地絡=46401(LG-RY)/漏電警報=46410(ELR)/分岐内蔵=40x31(漏電アラーム)。EL(漏電継電器)≠ELB(漏電遮断器)に注意",
+   "aliases": [
+    "EL"
+   ],
+   "furukawa_base": [
+    {
+     "no": 48,
+     "name": "LH_ELR",
+     "comment": "漏電保護リレー",
+     "category": "G.計器",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "漏電遮断器",
+   "jis_no": "07-13-05+漏電",
+   "db_code_family": "41/51/61系",
+   "aliases": [
+    "ELB",
+    "ELCB"
+   ],
+   "furukawa_base": [
+    {
+     "no": 11,
+     "name": "LB_ELB-T_1",
+     "comment": "ELCB",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "無効電力計",
+   "jis_no": "08系(計器丸)",
+   "db_code_family": "42系",
+   "aliases": [
+    "Var"
+   ],
+   "furukawa_base": [
+    {
+     "no": 45,
+     "name": "LG_VARM",
+     "comment": "無効電力計",
+     "category": "G.計器",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "照明(蛍光灯)",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 29,
+     "name": "LC_FL-L",
+     "comment": "蛍光灯",
+     "category": "C.電動負荷記号",
+     "mid": ""
+    },
+    {
+     "no": 30,
+     "name": "LC_FL-T",
+     "comment": "蛍光灯",
+     "category": "C.電動負荷記号",
+     "mid": ""
+    },
+    {
+     "no": 120,
+     "name": "_LS_A-OFL",
+     "comment": "a接点(ｵﾌﾃﾞｨﾚｰ)",
+     "category": "S.接点",
+     "mid": ""
+    },
+    {
+     "no": 138,
+     "name": "_LS_B-OFL",
+     "comment": "b接点(ｵﾌﾃﾞｨﾚｰ)",
+     "category": "S.接点",
+     "mid": ""
+    },
+    {
+     "no": 156,
+     "name": "LS_A-FLT",
+     "comment": "a接点(ﾌﾛｰﾄ)",
+     "category": "S.接点",
+     "mid": "_S.接点（部品属性付き）"
+    },
+    {
+     "no": 172,
+     "name": "LS_B-FLT",
+     "comment": "b接点(ﾌﾛｰﾄ)",
+     "category": "S.接点",
+     "mid": "_S.接点（部品属性付き）"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "直列リアクトル",
+   "jis_no": "04-03-01",
+   "db_code_family": "45200-45207(高圧支給)/53系(低圧)",
+   "aliases": [
+    "SR"
+   ],
+   "furukawa_base": [
+    {
+     "no": 103,
+     "name": "LL_SR",
+     "comment": "高圧直列リアクトル",
+     "category": "L.低圧機器",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "真空遮断器",
+   "jis_no": "07-13-05",
+   "db_code_family": "43001-43013/受電セット内包",
+   "aliases": [
+    "VCB"
+   ],
+   "furukawa_base": [
+    {
+     "no": 88,
+     "name": "LH_VCBH_T",
+     "comment": "VCB(遮断器(引出し形))",
+     "category": "H.高圧機器",
+     "mid": "高圧遮断器・開閉器類"
+    },
+    {
+     "no": 89,
+     "name": "LH_VCBO_T",
+     "comment": "VCB(遮断器(OCR内蔵))",
+     "category": "H.高圧機器",
+     "mid": "高圧遮断器・開閉器類"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "絶縁監視装置",
+   "jis_no": "",
+   "db_code_family": "46311(IGR装置)/46210(電圧発生器GV)/46221-223(IGR用ZCT)。CCT=重畳変成器はこのIGRセットで計上。※CCT単体計上の要否のみ茂泉様確認",
+   "aliases": [
+    "GU",
+    "GV",
+    "IGR",
+    "CCT(重畳変成器)"
+   ],
+   "furukawa_base": [
+    {
+     "no": 34,
+     "name": "L1GVM-L",
+     "comment": "電圧計",
+     "category": "G.計器",
+     "mid": ""
+    },
+    {
+     "no": 75,
+     "name": "LH_GV",
+     "comment": "GV (絶縁監視電圧発生器)",
+     "category": "H.高圧機器",
+     "mid": "絶縁監視装置"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "自動力率調整装置",
+   "jis_no": "JEM1090(器具番号)",
+   "db_code_family": "力率制御",
+   "aliases": [
+    "APFC"
+   ],
+   "furukawa_base": [
+    {
+     "no": 83,
+     "name": "LH_91Q",
+     "comment": "仙台91Q(自動力率調整装置)",
+     "category": "H.高圧機器",
+     "mid": "継電器類"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "計器用変圧器",
+   "jis_no": "06-13-01",
+   "db_code_family": "44001/44002",
+   "aliases": [
+    "VT",
+    "PT"
+   ],
+   "furukawa_base": [
+    {
+     "no": 69,
+     "name": "LH_VTH_L",
+     "comment": "VT(計器用変圧器x2(引出形))",
+     "category": "H.高圧機器",
+     "mid": "VT"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "試験用端子(TT)",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 195,
+     "name": "LH_VTT",
+     "comment": "VTT(電圧試験用端子)",
+     "category": "U.端子",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "進相コンデンサ",
+   "jis_no": "04-02-01",
+   "db_code_family": "45100-45113(高圧支給)/53系(低圧)",
+   "aliases": [
+    "SC",
+    "C"
+   ],
+   "furukawa_base": [
+    {
+     "no": 102,
+     "name": "LL_SC",
+     "comment": "電力用コンデンサ",
+     "category": "L.低圧機器",
+     "mid": ""
+    },
+    {
+     "no": 189,
+     "name": "LT_C-T",
+     "comment": "コンデンサ",
+     "category": "T.変圧器.SC",
+     "mid": ""
+    },
+    {
+     "no": 190,
+     "name": "LT_SC-L",
+     "comment": "コンデンサ",
+     "category": "T.変圧器.SC",
+     "mid": ""
+    },
+    {
+     "no": 191,
+     "name": "LT_SC-T",
+     "comment": "コンデンサ",
+     "category": "T.変圧器.SC",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "過電流継電器",
+   "jis_no": "JEM1090(器具番号)",
+   "db_code_family": "46000/46001/46387",
+   "aliases": [
+    "OCR"
+   ],
+   "furukawa_base": [
+    {
+     "no": 77,
+     "name": "LH_51",
+     "comment": "OVR 59(過電圧継電器)",
+     "category": "H.高圧機器",
+     "mid": "継電器類"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "避雷器",
+   "jis_no": "07-22-03",
+   "db_code_family": "避雷器(高圧機器)",
+   "aliases": [
+    "LA"
+   ],
+   "furukawa_base": [
+    {
+     "no": 61,
+     "name": "LH_LA",
+     "comment": "避雷器",
+     "category": "H.高圧機器",
+     "mid": "LA"
+    },
+    {
+     "no": 62,
+     "name": "LH_LA1",
+     "comment": "避雷器",
+     "category": "H.高圧機器",
+     "mid": "LA"
+    },
+    {
+     "no": 63,
+     "name": "LH_LAD",
+     "comment": "断路形避雷器",
+     "category": "H.高圧機器",
+     "mid": "LA"
+    },
+    {
+     "no": 64,
+     "name": "LH_LAD1",
+     "comment": "断路形避雷器",
+     "category": "H.高圧機器",
+     "mid": "LA"
+    },
+    {
+     "no": 65,
+     "name": "LH_LA_H",
+     "comment": "避雷器(引出形)",
+     "category": "H.高圧機器",
+     "mid": "LA"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "零相変流器",
+   "jis_no": "06-13-10",
+   "db_code_family": "44201-44203",
+   "aliases": [
+    "ZCT"
+   ],
+   "furukawa_base": [
+    {
+     "no": 70,
+     "name": "LH_ZCT-T",
+     "comment": "零相変流器",
+     "category": "H.高圧機器",
+     "mid": "ZCT"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "零相電圧検出/蓄電器/基準入力",
+   "jis_no": "",
+   "db_code_family": "46系(保護)",
+   "aliases": [
+    "ZPD",
+    "ZVD"
+   ],
+   "furukawa_base": [
+    {
+     "no": 71,
+     "name": "LH_ZPD",
+     "comment": "零相電圧検出装置",
+     "category": "H.高圧機器",
+     "mid": "ZPD"
+    },
+    {
+     "no": 72,
+     "name": "LH_ZPD1",
+     "comment": "零相電圧検出装置",
+     "category": "H.高圧機器",
+     "mid": "ZPD"
+    },
+    {
+     "no": 73,
+     "name": "LH_ZPDH",
+     "comment": "零相電圧検出装置(引出形)",
+     "category": "H.高圧機器",
+     "mid": "ZPD"
+    },
+    {
+     "no": 74,
+     "name": "LH_ZPDH1",
+     "comment": "零相電圧検出装置(引出形)",
+     "category": "H.高圧機器",
+     "mid": "ZPD"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "電力/限流ヒューズ",
+   "jis_no": "07-21-01",
+   "db_code_family": "43622-43631",
+   "aliases": [
+    "PF"
+   ],
+   "furukawa_base": [
+    {
+     "no": 68,
+     "name": "LL_PF",
+     "comment": "電力ヒューズ",
+     "category": "H.高圧機器",
+     "mid": "PF･F[ﾋｭｰｽﾞ類]"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "電力量計",
+   "jis_no": "08系(計器丸)",
+   "db_code_family": "62系(WHM)",
+   "aliases": [
+    "WH",
+    "Wh",
+    "KWH"
+   ],
+   "furukawa_base": [
+    {
+     "no": 56,
+     "name": "LG_WHM-T",
+     "comment": "電力量計(未検定)",
+     "category": "G.計器",
+     "mid": "WHM"
+    },
+    {
+     "no": 57,
+     "name": "LG_WHMP-T",
+     "comment": "電力量計(パルス出力・未検定)",
+     "category": "G.計器",
+     "mid": "WHM"
+    },
+    {
+     "no": 58,
+     "name": "LG_WHMR-T",
+     "comment": "電力量計(検定付)",
+     "category": "G.計器",
+     "mid": "WHM"
+    },
+    {
+     "no": 59,
+     "name": "LG_WHMRP-T",
+     "comment": "電力量計(パルス出力・検定付)",
+     "category": "G.計器",
+     "mid": "WHM"
+    },
+    {
+     "no": 60,
+     "name": "LG_WHMS-T",
+     "comment": "電力量計<逆転防止装置付>",
+     "category": "G.計器",
+     "mid": "WHM"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "電圧継電器",
+   "jis_no": "JEM1090(器具番号)",
+   "db_code_family": "継電器",
+   "aliases": [
+    "VR"
+   ],
+   "furukawa_base": [
+    {
+     "no": 79,
+     "name": "LH_59",
+     "comment": "OVR 59過電圧継電器",
+     "category": "H.高圧機器",
+     "mid": "継電器類"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "電圧計",
+   "jis_no": "08系(計器丸)",
+   "db_code_family": "42001-42003",
+   "aliases": [
+    "V",
+    "VM"
+   ],
+   "furukawa_base": [
+    {
+     "no": 42,
+     "name": "LG_HV",
+     "comment": "高調波電圧計",
+     "category": "G.計器",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "電流計",
+   "jis_no": "08系(計器丸)",
+   "db_code_family": "42010-42014",
+   "aliases": [
+    "A",
+    "AM"
+   ],
+   "furukawa_base": [
+    {
+     "no": 31,
+     "name": "L1GAM-L",
+     "comment": "電流計",
+     "category": "G.計器",
+     "mid": ""
+    },
+    {
+     "no": 37,
+     "name": "LG_A-AS_2",
+     "comment": "切替付電流計",
+     "category": "G.計器",
+     "mid": ""
+    },
+    {
+     "no": 38,
+     "name": "LG_DA",
+     "comment": "需要電流計",
+     "category": "G.計器",
+     "mid": ""
+    },
+    {
+     "no": 41,
+     "name": "LG_HA",
+     "comment": "高調波電流計",
+     "category": "G.計器",
+     "mid": ""
+    },
+    {
+     "no": 43,
+     "name": "LG_MDA",
+     "comment": "最大需要電流計",
+     "category": "G.計器",
+     "mid": ""
+    },
+    {
+     "no": 111,
+     "name": "LO_AS_07-12-07",
+     "comment": "AS(電流計切替ｽｲｯﾁ)",
+     "category": "O.操作表示器類",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "電磁接触器/マグネット",
+   "jis_no": "07-13-02",
+   "db_code_family": "開閉器",
+   "aliases": [
+    "MC"
+   ],
+   "furukawa_base": [
+    {
+     "no": 8,
+     "name": "LBf_MCT-T_3E",
+     "comment": "MG(電磁開閉器) 3E",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    },
+    {
+     "no": 13,
+     "name": "LB_MCT-T",
+     "comment": "MG(電磁開閉器)",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    },
+    {
+     "no": 14,
+     "name": "LB_MCT-T_2E",
+     "comment": "MG(電磁開閉器) 2E",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    },
+    {
+     "no": 15,
+     "name": "LB_MGS-T",
+     "comment": "MC(電磁接触器)",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    },
+    {
+     "no": 16,
+     "name": "LB_MGS-T_B",
+     "comment": "MC(電磁接触器) b接点",
+     "category": "B.遮断器・開閉器類",
+     "mid": ""
+    },
+    {
+     "no": 99,
+     "name": "LL_MCDT",
+     "comment": "双投形電磁接触器",
+     "category": "L.低圧機器",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "需要電力計",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 39,
+     "name": "LG_DW",
+     "comment": "需要電力計",
+     "category": "G.計器",
+     "mid": ""
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "高圧カットアウト(PC)",
+   "jis_no": "",
+   "db_code_family": "",
+   "aliases": [],
+   "furukawa_base": [
+    {
+     "no": 66,
+     "name": "LL_PC",
+     "comment": "高圧カットアウト（ヒューズ付）",
+     "category": "H.高圧機器",
+     "mid": "PCS"
+    },
+    {
+     "no": 67,
+     "name": "LL_PC1",
+     "comment": "高圧カットアウト（素通し）",
+     "category": "H.高圧機器",
+     "mid": "PCS"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "高圧真空/電磁接触器",
+   "jis_no": "07-13-02",
+   "db_code_family": "43101-43112(VCS)",
+   "aliases": [
+    "VMC",
+    "VCS"
+   ],
+   "furukawa_base": [
+    {
+     "no": 90,
+     "name": "LL_VMC",
+     "comment": "VMC",
+     "category": "H.高圧機器",
+     "mid": "高圧遮断器・開閉器類"
+    },
+    {
+     "no": 91,
+     "name": "LL_VMCF",
+     "comment": "VMC(ヒューズ付 固定形)",
+     "category": "H.高圧機器",
+     "mid": "高圧遮断器・開閉器類"
+    },
+    {
+     "no": 92,
+     "name": "LL_VMCFH",
+     "comment": "VMC(ヒューズ付引出し形)",
+     "category": "H.高圧機器",
+     "mid": "高圧遮断器・開閉器類"
+    },
+    {
+     "no": 93,
+     "name": "LL_VMCH",
+     "comment": "VMC(引出し形)",
+     "category": "H.高圧機器",
+     "mid": "高圧遮断器・開閉器類"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "高圧真空開閉器",
+   "jis_no": "07-13-02系",
+   "db_code_family": "43系 ※VSは電圧計切換SWと二義",
+   "aliases": [
+    "VS※"
+   ],
+   "furukawa_base": [
+    {
+     "no": 94,
+     "name": "LH_ASSH_L",
+     "comment": "高圧MCDT（引出し形）",
+     "category": "H.高圧機器",
+     "mid": "高圧遮断器・開閉器類"
+    },
+    {
+     "no": 95,
+     "name": "LH_ASS_L",
+     "comment": "高圧MCDT",
+     "category": "H.高圧機器",
+     "mid": "高圧遮断器・開閉器類"
+    },
+    {
+     "no": 96,
+     "name": "LH_VSSH_L",
+     "comment": "VSS（引出し形）",
+     "category": "H.高圧機器",
+     "mid": "高圧遮断器・開閉器類"
+    },
+    {
+     "no": 97,
+     "name": "LH_VSS_L",
+     "comment": "VSS",
+     "category": "H.高圧機器",
+     "mid": "高圧遮断器・開閉器類"
+    }
+   ],
+   "variants": []
+  },
+  {
+   "device": "高圧負荷開閉器",
+   "jis_no": "07-21-09",
+   "db_code_family": "43320/43321/43330",
+   "aliases": [
+    "LBS",
+    "R-LBS"
+   ],
+   "furukawa_base": [
+    {
+     "no": 87,
+     "name": "LH_LBS",
+     "comment": "LBS(負荷開閉器(ヒューズ付))",
+     "category": "H.高圧機器",
+     "mid": "高圧遮断器・開閉器類"
+    }
+   ],
+   "variants": []
+  }
+ ],
+ "harness_side": [
+  {
+   "no": 113,
+   "name": "_LS_A--T",
+   "comment": "a接点",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 114,
+   "name": "_LS_A-FRL",
+   "comment": "a接点(ﾌﾘｯｶ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 115,
+   "name": "_LS_A-FRT",
+   "comment": "a接点(ﾌﾘｯｶ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 116,
+   "name": "_LS_A-ISL",
+   "comment": "a接点(瞬時のみ動作)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 117,
+   "name": "_LS_A-IST",
+   "comment": "a接点(瞬時復帰)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 118,
+   "name": "_LS_A-LIL",
+   "comment": "a接点(ﾘﾐｯﾄｽｲｯﾁ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 119,
+   "name": "_LS_A-LIT",
+   "comment": "a接点(ﾘﾐｯﾄｽｲｯﾁ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 121,
+   "name": "_LS_A-OFT",
+   "comment": "a接点(ｵﾌﾃﾞｨﾚｰ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 122,
+   "name": "_LS_A-ONL",
+   "comment": "a接点(ｵﾝﾃﾞｨﾚｰ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 123,
+   "name": "_LS_A-ONT",
+   "comment": "a接点(ｵﾝﾃﾞｨﾚｰ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 124,
+   "name": "_LS_A-THL",
+   "comment": "a接点(温度ｽｲｯﾁ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 125,
+   "name": "_LS_A-THT",
+   "comment": "a接点(温度ｽｲｯﾁ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 126,
+   "name": "_LS_A-TML",
+   "comment": "a接点(ｻｰﾏﾙ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 127,
+   "name": "_LS_A-TMT",
+   "comment": "a接点(ｻｰﾏﾙ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 128,
+   "name": "_LS_AA-L",
+   "comment": "a接点(自動復帰)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 129,
+   "name": "_LS_AA-T",
+   "comment": "a接点(自動復帰)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 130,
+   "name": "_LS_AH-L",
+   "comment": "a接点(手動復帰)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 131,
+   "name": "_LS_AH-T",
+   "comment": "a接点(手動復帰)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 132,
+   "name": "_LS_B--L",
+   "comment": "b接点",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 133,
+   "name": "_LS_B--T",
+   "comment": "b接点",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 134,
+   "name": "_LS_B-FRL",
+   "comment": "b接点(ﾌﾘｯｶ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 135,
+   "name": "_LS_B-FRT",
+   "comment": "b接点(ﾌﾘｯｶ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 136,
+   "name": "_LS_B-LIL",
+   "comment": "b接点(ﾘﾐｯﾄｽｲｯﾁ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 137,
+   "name": "_LS_B-LIT",
+   "comment": "b接点(ﾘﾐｯﾄｽｲｯﾁ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 139,
+   "name": "_LS_B-OFT",
+   "comment": "b接点(ｵﾌﾃﾞｨﾚｰ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 140,
+   "name": "_LS_B-ONL",
+   "comment": "b接点(ｵﾝﾃﾞｨﾚｰ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 141,
+   "name": "_LS_B-ONT",
+   "comment": "b接点(ｵﾝﾃﾞｨﾚｰ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 142,
+   "name": "_LS_B-THL",
+   "comment": "b接点(温度ｽｲｯﾁ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 143,
+   "name": "_LS_B-THT",
+   "comment": "b接点(温度ｽｲｯﾁ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 144,
+   "name": "_LS_B-TML",
+   "comment": "b接点(ｻｰﾏﾙ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 145,
+   "name": "_LS_B-TMT",
+   "comment": "b接点(ｻｰﾏﾙ)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 146,
+   "name": "_LS_BA-L",
+   "comment": "b接点(自動復帰)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 147,
+   "name": "_LS_BA-T",
+   "comment": "b接点(自動復帰)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 148,
+   "name": "_LS_BH-L",
+   "comment": "b接点(手動復帰)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 149,
+   "name": "_LS_BH-T",
+   "comment": "b接点(手動復帰)",
+   "category": "S.接点",
+   "mid": ""
+  },
+  {
+   "no": 150,
+   "name": "LSf_AAPSL",
+   "comment": "PBS a接点(ﾌﾟﾗﾝﾄ用)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 151,
+   "name": "LSf_AAPST",
+   "comment": "PBS a接点(ﾌﾟﾗﾝﾄ用)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 152,
+   "name": "LSf_BAPSL",
+   "comment": "PBS b接点(ﾌﾟﾗﾝﾄ用)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 153,
+   "name": "LSf_BAPST",
+   "comment": "PBS b接点(ﾌﾟﾗﾝﾄ用)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 154,
+   "name": "LS_A-ATL",
+   "comment": "a接点(電動操作)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 155,
+   "name": "LS_A-ATT",
+   "comment": "a接点(電動操作)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 157,
+   "name": "LS_A-LIT",
+   "comment": "a接点(ﾘﾐｯﾄｽｲｯﾁ) ｻｰﾓｽﾀｯﾄ",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 158,
+   "name": "LS_A-LIT_a",
+   "comment": "a接点(ﾘﾐｯﾄｽｲｯﾁ)外部発停用",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 159,
+   "name": "LS_A-MNL",
+   "comment": "a接点(手動操作<一般>)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 160,
+   "name": "LS_A-MNT",
+   "comment": "a接点(手動操作)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 161,
+   "name": "LS_A-ROL",
+   "comment": "a接点(ひねり操作ロック付)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 162,
+   "name": "LS_A-ROT",
+   "comment": "COS(ロック付き)a接点",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 163,
+   "name": "LS_A-TH",
+   "comment": "TH (ｻｰﾓｽﾀｯﾄ) a接点",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 164,
+   "name": "LS_A-THT",
+   "comment": "a接点(温度ｽｲｯﾁ)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 165,
+   "name": "LS_AAPSL",
+   "comment": "PBS a接点",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 166,
+   "name": "LS_AAPST",
+   "comment": "PBS a接点",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 167,
+   "name": "LS_AAPST_C",
+   "comment": "PBS a接点(自動用)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 168,
+   "name": "LS_AH-T",
+   "comment": "a接点(手動復帰)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 169,
+   "name": "LS_AHROB_C",
+   "comment": "COS(手動復帰)a接点(自動用)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 170,
+   "name": "LS_B-ATL",
+   "comment": "b接点(電動操作)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 171,
+   "name": "LS_B-ATT",
+   "comment": "b接点(電動操作)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 173,
+   "name": "LS_B-HL",
+   "comment": "b接点(引出式)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 174,
+   "name": "LS_B-LIT",
+   "comment": "b接点(ﾘﾐｯﾄｽｲｯﾁ) ｻｰﾓｽﾀｯﾄ",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 175,
+   "name": "LS_B-MNL",
+   "comment": "b接点(手動操作)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 176,
+   "name": "LS_B-MNT",
+   "comment": "b接点(手動操作)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 177,
+   "name": "LS_B-ROL",
+   "comment": "b接点(ひねり操作ロック付)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 178,
+   "name": "LS_B-ROT",
+   "comment": "COS(ロック付き)b接点",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 179,
+   "name": "LS_B-THT",
+   "comment": "b接点(温度ｽｲｯﾁ)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 180,
+   "name": "LS_BAPSL",
+   "comment": "b接点(押ﾎﾞﾀﾝ)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 181,
+   "name": "LS_BAPST",
+   "comment": "PBS b接点",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 182,
+   "name": "LS_BAPST_C",
+   "comment": "PBS b接点(自動用)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 183,
+   "name": "LS_BHROT_C",
+   "comment": "COS(手動復帰)b接点(自動用)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 184,
+   "name": "LS_CHROB",
+   "comment": "COS(3ノッチ)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 185,
+   "name": "LS_COS2_2A",
+   "comment": "COS(2ノッチ)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 186,
+   "name": "LS_COS3-R",
+   "comment": "COS3_R",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 187,
+   "name": "LS_COS3-R_C",
+   "comment": "COS3_R(自動用)",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 188,
+   "name": "LS_COS3_3A_C",
+   "comment": "COS(3ノッチ)自動用",
+   "category": "S.接点",
+   "mid": "_S.接点（部品属性付き）"
+  },
+  {
+   "no": 196,
+   "name": "LU_FBU",
+   "comment": "可とう導体",
+   "category": "U.端子",
+   "mid": ""
+  },
+  {
+   "no": 197,
+   "name": "_LU0005",
+   "comment": "接地端子",
+   "category": "U.端子",
+   "mid": ""
+  }
+ ],
+ "unmapped": [
+  {
+   "no": 101,
+   "name": "LL_PS-T",
+   "comment": "PS (パワーサプライ)",
+   "category": "L.低圧機器",
+   "mid": ""
+  }
+ ]
+}
