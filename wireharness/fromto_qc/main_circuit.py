@@ -22,6 +22,8 @@ _EXP_LUG_INCOMING = True
 _EXP_LUG_BRANCHBUS = True
 # 各分岐接地 TB-<台>:<回路>E→BOX を直接生成(数珠つなぎだと末端以外がBOXと別ネット)。A/B用・既定ON。
 _EXP_EARTH_DIRECT_BOX = True
+# 一括警報母線(集合故障): 横並びの86X接点群の:5/:6を共通レールへ連結。A/B用・既定ON。
+_EXP_COLLECTIVE_BUS = True
 from . import tb_phase
 from . import tb_strip
 
@@ -137,6 +139,52 @@ def _fan_earth(draw_paths):
                 fans.add(str(a['DEVICE1']))
     return [{'from': f'FAN-{n}:E', 'to': 'BOX:', 'circuit': '', 'phase': 'E', 'confidence': '要確認'}
             for n in sorted(fans, key=lambda s: int(s))]
+
+
+def _collective_fault_bus(draw_paths):
+    """一括警報(集合故障)母線の生成。集合警報シートでは各回路のロックリレー 86X の接点が
+    共通母線に並列タップされ(どれか1つでもトリップ→ブザー)、手本は全86X接点の:5を共通レール・
+    :6を共通レールに連結する(5-12043 F008 = 27個の86Xが一列)。トレーサ(build_sheet)は
+    この母線の端子を6/7とバラバラに読み手本の:5/:6レールと噛み合わないため、母線を補う。
+    検出: 同一シート・同一y帯(±30)にDEVICE=86Xの接点INSERTが多数(≥5)横並び=母線。
+    生成: x順に隣接する86Xの :5→:5 と :6→:6 を連結(2レール並列)。母線のある盤のみ発火=回帰ゼロ。
+    追加のみ=ネット併合=recall単調非減少=◎誤答ゼロ(手本も全86Xを共通母線へ束ねる)。"""
+    if not _EXP_COLLECTIVE_BUS:
+        return []
+    import collections as _c
+    wires = []
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        # 86X接点INSERT(DEVICE=86X・数字回路)を (round(y/60)) 帯でグループ化
+        band = _c.defaultdict(list)
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '').upper() == '86X' and re.fullmatch(r'\d+', str(a.get('DEVICE1', ''))):
+                try:
+                    pos = ins.dxf.insert
+                    band[round(pos.y / 60.0)].append((pos.x, str(a['DEVICE1'])))
+                except Exception:
+                    continue
+        for _k, members in band.items():
+            # 同一回路の複数インスタンスは最寄り1つに畳む(x順で一意の回路列に)
+            seen = {}
+            for x, no in sorted(members):
+                seen.setdefault(no, x)
+            if len(seen) < 5:            # 一括母線=多数の86Xが横並び。少数の帯は対象外(回帰ゼロ)
+                continue
+            order = [no for no, _x in sorted(seen.items(), key=lambda kv: kv[1])]
+            for i in range(len(order) - 1):
+                a_, b_ = order[i], order[i + 1]
+                wires.append({'from': f'86X-{a_}:5', 'to': f'86X-{b_}:5',
+                              'circuit': '', 'phase': '', 'confidence': '要確認'})
+                wires.append({'from': f'86X-{a_}:6', 'to': f'86X-{b_}:6',
+                              'circuit': '', 'phase': '', 'confidence': '要確認'})
+    return wires
 
 
 def _control_power_input(draw_paths):
@@ -1676,6 +1724,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_control_power_input(draw_paths))
     # 換気扇の接地 FAN-<n>:E→BOX。FAN機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_fan_earth(draw_paths))
+    # 一括警報母線(集合故障)の86X接点並列バス。母線(横並び86X≥5)のある盤のみ発火=回帰ゼロ。
+    wires.extend(_collective_fault_bus(draw_paths))
     # SPD免雷分離器の接地尾線→SPD用…ETバー。該当盤のみ発火=回帰ゼロ。
     wires.extend(_spd_sep_earth(draw_paths))
     # 引込TB→SPD免雷分離器(入力相)。LT-TS型の分離器＋相端子付き引込TBが揃う盤のみ発火=回帰ゼロ。
