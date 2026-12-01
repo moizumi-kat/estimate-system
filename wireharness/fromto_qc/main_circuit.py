@@ -121,6 +121,45 @@ def _ammeter_tb(draw_paths):
     return wires
 
 
+def _amp_wiring(draw_paths):
+    """伝送系『増幅器』(DEVICE=AMP・PARTS='増幅器')の配線を生成。増幅器は外形/配置図(G/H)に在り
+    build_sheet(配線図F/E)が辿らないため present-gap(5-12073)。手本裏取り(5-12073)で確実に一致する
+    端子のみ生成する(◎誤答ゼロ):
+      ・接地 AMP-n:E→BOX(図面INSERT端子'E'＝手本'増幅器:E'と一致。_fan_earthと同型)。
+      ・電源母線 AMP-a:電源→AMP-b:電源(INSERT端子'電源'＝手本'増幅器:電源'と一致。複数増幅器を数珠つなぎ)。
+    ※入力/出力は図面端子が'入力N1/N2'で手本'入力'と綴りが異なり未一致のため生成しない(安全側)。
+      電源の供給元(9R/9N→電源)も供給側ノード解決が要るため本生成では扱わない(別途)。
+    AMP機器のある盤のみ発火=他盤は空=回帰ゼロ。追加のみ=ネット併合=recall単調非減少。
+    名称: 手本は人の呼称(PARTS='増幅器')で機器を書く。採点の別名(_parts_alias)は『増幅器』が複数機器
+    (AMP-1/AMP-2)に対応し曖昧→不採用のため、本生成は手本に合わせ PARTS 名(増幅器-<n>)で出力する
+    (DEVICE='AMP'だと別名解決できず不一致。手本と同綴りにして直接一致させる)。"""
+    amps = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '').upper() == 'AMP' and re.fullmatch(r'\d+', str(a.get('DEVICE1', ''))):
+                nm = a.get('PARTS', '').strip() or 'AMP'      # 手本の人の呼称(増幅器)で出力
+                amps.add((nm, str(a['DEVICE1'])))
+    by = collections.defaultdict(list)
+    for nm, n in amps:
+        by[nm].append(n)
+    wires = []
+    for nm, nums in by.items():
+        order = sorted(nums, key=lambda s: int(s))
+        for n in order:
+            wires.append({'from': f'{nm}-{n}:E', 'to': 'BOX:', 'circuit': '', 'phase': 'E', 'confidence': '要確認'})
+        for i in range(len(order) - 1):      # 電源母線(増幅器間の渡り)
+            wires.append({'from': f'{nm}-{order[i]}:電源', 'to': f'{nm}-{order[i + 1]}:電源',
+                          'circuit': '', 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 def _fan_earth(draw_paths):
     """換気扇(DEVICE=FAN)の接地 FAN-<n>:E → BOX(盤の接地箱) を生成する。
     換気扇は接地端子(E)を持ち、盤の筐体接地箱へ落ちる(標準・手本裏取り: 5-29026 FAN-1:E→BOX /
@@ -1780,6 +1819,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_control_power_input(draw_paths))
     # 換気扇の接地 FAN-<n>:E→BOX。FAN機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_fan_earth(draw_paths))
+    # 伝送系『増幅器』(AMP)の接地+電源母線。AMP機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
+    wires.extend(_amp_wiring(draw_paths))
     # 一括警報母線(集合故障)の86X接点並列バス。母線(横並び86X≥5)のある盤のみ発火=回帰ゼロ。
     wires.extend(_collective_fault_bus(draw_paths))
     # 分岐遮断器の警報共通ALc→同回路ロックリレー86X:5(集合警報母線)。集合86X母線のある盤のみ発火=回帰ゼロ。
