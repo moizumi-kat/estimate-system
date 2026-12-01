@@ -315,6 +315,7 @@ Claude(1回目) ∩ Gemini 2.5 Pro(2回目)
   - **「▶次の未確認へ」(`dwgNextUnchk`/`_goToDev`)**：`_dwgChk`未の次機器へ順送り。別ページ/別図面にマーカーがあれば`dwgSetFile`/`dwgShowPage`をawaitで切替えてから選択＝消し込みの取りこぼし防止。
   - **位置自動付けは「未位置のみ」送信(`dwgLocate`)**：`_dwgPos`未設定の機器だけを`/api/locate`へ＝既付与・手動配置を上書きせず、Visionコスト削減。全付与済なら「手で位置で微調整を」と案内。
   - 位置精度はVision概略のまま(当たり付け)＝最終目視は人。抽出/選定・積算額に無影響(◎誤答ゼロ)。`node --check`でJS構文OK。
+  - **【3状態の配色を復元(茂泉様が好むPoC版)】** 機器を選ぶと図面マーカー(blob/pin)＋リストの機器名/番号が**黒→赤**(選択)、確認チェックで**青**(確認済み・青が最優先)。**全部青＝漏れなく「✅確認完了 N/N」**を進捗に表示。実装: CSS `.blob/.pin` の `.sel`=赤・`.on`=青・`.on.sel`=青(青優先)、`_dwgNameStyle(seq)`でリスト行(名称/番号/背景)を3状態着色、`_dwgUpdProg`で全確認時に完了表示、`_dwgClearPins`はページ切替で選択(`_dwgCur`)を保持。旧の黄/緑グロー・打消し線は廃止。
 
 ## 11. 複数人同時利用(2026-11／5人想定・t3.medium格上げ)
 - **格上げ**: 本番EC2 `mitsumori-server`(i-0506f4e7ee413a064・Elastic IP 18.178.195.90) を t3.micro→**t3.medium(4GB)**。停止保護(disableApiStop)ONのため一旦オフ→停止→タイプ変更→起動→保護ON。EBS保持でデータ/swap/systemd不変。

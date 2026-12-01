@@ -53,13 +53,16 @@ tr.pnl td{background:#eef2ee;font-weight:700;color:var(--green2)}
 select{font-size:13px;padding:5px 6px;border:1px solid #bbb;border-radius:6px;max-width:240px;font-family:inherit;background:#fff}
 .manual{font-size:13px;padding:5px 6px;border:1px solid #bbb;border-radius:6px}
 /* 図面ビューアのピン(赤数字2px・白フチ)・ふきだし */
-#dwgInner .pin{position:absolute;transform:translate(-50%,-50%);color:#e00000;font-weight:700;font-size:2px;line-height:1;padding:4px;cursor:pointer;z-index:3;text-shadow:0 0 1px #fff,0 0 1px #fff,0 0 1px #fff}
-#dwgInner .pin:hover{font-size:12px;color:#c0392b}
-#dwgInner .pin.hot{font-size:13px;color:#c0392b}
-#dwgInner .blob{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;z-index:2;pointer-events:none;background:transparent;transition:background .15s,box-shadow .15s}
-#dwgInner .blob.sel{background:rgba(255,235,120,.55);box-shadow:0 0 0 3px rgba(230,160,0,.45);animation:bpul 1s ease-in-out infinite}
-#dwgInner .blob.on{background:rgba(255,205,0,.5);box-shadow:0 0 0 2px rgba(210,150,0,.45)}
-#dwgInner .blob.on.sel{background:rgba(120,230,140,.6);box-shadow:0 0 0 3px rgba(40,170,80,.5)}
+/* 3状態: 既定=黒 / 選択=赤 / 確認済み=青(青が最優先=全部青で完了) */
+#dwgInner .pin{position:absolute;transform:translate(-50%,-50%);color:#111;font-weight:700;font-size:11px;line-height:1;padding:4px;cursor:pointer;z-index:3;text-shadow:0 0 1px #fff,0 0 1px #fff,0 0 1px #fff,0 0 1px #fff}
+#dwgInner .pin:hover{font-size:13px;color:#e00000}
+#dwgInner .pin.sel{font-size:14px;color:#e00000}
+#dwgInner .pin.on{color:#1565c0}
+#dwgInner .pin.on.sel{font-size:14px;color:#1565c0}
+#dwgInner .blob{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;z-index:2;pointer-events:none;background:transparent;border:2px solid rgba(17,17,17,.5);transition:background .15s,box-shadow .15s,border-color .15s}
+#dwgInner .blob.sel{background:rgba(224,0,0,.28);border-color:#e00000;box-shadow:0 0 0 3px rgba(224,0,0,.35);animation:bpul 1s ease-in-out infinite}
+#dwgInner .blob.on{background:rgba(21,101,192,.32);border-color:#1565c0;box-shadow:0 0 0 2px rgba(21,101,192,.4);animation:none}
+#dwgInner .blob.on.sel{background:rgba(21,101,192,.44);border-color:#1565c0;box-shadow:0 0 0 3px rgba(21,101,192,.55);animation:none}
 @keyframes bpul{0%,100%{opacity:.7}50%{opacity:1}}
 #dwgInner .callout{position:absolute;transform:translate(10px,-50%);background:#c0392b;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;white-space:nowrap;z-index:7;box-shadow:0 1px 5px rgba(0,0,0,.35);pointer-events:none;display:none}
 #dwgListWrap tr.hot td,#dwgListWrap tr.hot{background:#ffe9c7}
@@ -587,7 +590,7 @@ async function toggleDrawing(){
      '<button id="dwgSym" onclick="dwgSymColor()" style="margin-left:6px;background:#1565c0;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">🎨 記号で着色(AI)</button>'+
      '<button onclick="toggleDrawing()" style="margin-left:auto;background:#c0504d;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">閉じる</button>'+
    '</div>'+
-   '<div style="font-size:11px;color:#7a5c1a;background:#fffbe9;padding:5px 10px">表の行or赤数字をタップで対応箇所が光ります。確認したら「確認」ボタンで部品をマーカー塗り(消し込み)。 <b id="dwgProg" style="color:#2e7d46">確認 0 / '+_dvList.length+'</b> ／「▶次の未確認へ」で残りを順送り、「✋手で位置」ON＋機器選択＋図面タップでマーカーを正確に配置/修正できます。位置は概略(AI)なので要目視確認。</div>'+
+   '<div style="font-size:11px;color:#7a5c1a;background:#fffbe9;padding:5px 10px">機器を選ぶと図面上の記号と名称が<b style="color:#e00000">赤</b>に、「確認」で<b style="color:#1565c0">青</b>に変わります。<b>全部が青＝漏れなく確認完了</b>。 <b id="dwgProg" style="color:#2e7d46">確認 0 / '+_dvList.length+'</b> ／「▶次の未確認へ」で残りを順送り、「✋手で位置」ON＋機器選択＋図面タップでマーカーを正確に配置/修正できます。位置は概略(AI)なので要目視確認。</div>'+
    '<div id="dwgSymInfo" style="display:none;font-size:11px;color:#0d47a1;background:#e8f1fb;padding:5px 10px;border-top:1px solid #c7ddf3"></div>'+
    '<div id="dwgBody" style="flex:1;display:flex;min-height:0">'+
      '<div id="dwgImgWrap" style="flex:1 1 62%;position:relative;overflow:auto;background:#e8e8e8;min-width:0">'+
@@ -610,13 +613,24 @@ function _dwgRenderList(){
     '<th style="position:sticky;top:0;background:#1e3a28;color:#fff;padding:5px">確認</th></tr></thead><tbody>';
   _dvList.forEach(d=>{
     const ck=!!_dwgChk[d.seq];
-    h+='<tr id="dv'+d.seq+'" onclick="dwgSelDev('+d.seq+')" style="cursor:pointer;border-bottom:1px solid #eee'+(ck?';background:#e9f8ec':'')+'">'+
-       '<td style="text-align:center;color:#e00000;font-weight:800;padding:4px">'+d.seq+'</td>'+
-       '<td style="padding:4px'+(ck?';text-decoration:line-through;color:#789':'')+'">'+esc(d.name).slice(0,42)+'</td>'+
+    h+='<tr id="dv'+d.seq+'" onclick="dwgSelDev('+d.seq+')" style="cursor:pointer;border-bottom:1px solid #eee">'+
+       '<td style="text-align:center;font-weight:800;padding:4px">'+d.seq+'</td>'+
+       '<td style="padding:4px">'+esc(d.name).slice(0,42)+'</td>'+
        '<td style="text-align:center;font-family:monospace;padding:4px">'+esc(d.code||'—')+'</td>'+
-       '<td style="text-align:center;padding:4px"><button id="dck'+d.seq+'" onclick="event.stopPropagation();dwgToggleChk('+d.seq+')" style="border:0;border-radius:5px;padding:3px 9px;cursor:pointer;font-weight:700;'+(ck?'background:#2e9d52;color:#fff':'background:#e6e2d6;color:#333')+'">'+(ck?'✓済':'確認')+'</button></td></tr>';
+       '<td style="text-align:center;padding:4px"><button id="dck'+d.seq+'" onclick="event.stopPropagation();dwgToggleChk('+d.seq+')" style="border:0;border-radius:5px;padding:3px 9px;cursor:pointer;font-weight:700;'+(ck?'background:#1565c0;color:#fff':'background:#e6e2d6;color:#333')+'">'+(ck?'✓済':'確認')+'</button></td></tr>';
   });
   w.innerHTML=h+'</tbody></table>';
+  _dvList.forEach(d=>_dwgNameStyle(d.seq));
+}
+// 機器名・番号・行背景を3状態で着色: 確認済み=青 / 選択=赤 / 既定=黒。
+function _dwgNameStyle(seq){
+  var row=document.getElementById('dv'+seq); if(!row)return;
+  var checked=!!_dwgChk[seq], cur=(_dwgCur===seq);
+  var col=checked?'#1565c0':(cur?'#e00000':'#111');
+  var no=row.children[0], nm=row.children[1];
+  if(no){ no.style.color=col; }
+  if(nm){ nm.style.color=col; nm.style.fontWeight=(checked||cur)?'700':''; }
+  row.style.background=checked?'#eaf2fb':(cur?'#fdecea':'');
 }
 async function dwgSetFile(i){
   _dwgFile=i|0; _dwgPage=0; _dwgPages=1;
@@ -649,14 +663,14 @@ function _dwgDrawMarks(){
     bl.className='blob'+(_dwgChk[d.seq]?' on':'')+(_dwgCur===d.seq?' sel':'');
     bl.id='dblob'+d.seq; bl.style.left=ps.x+'%'; bl.style.top=ps.y+'%'; inner.appendChild(bl);
     const el=document.createElement('div');
-    el.className='pin'+(_dwgCur===d.seq?' hot':''); el.id='dpin'+d.seq;
+    el.className='pin'+(_dwgChk[d.seq]?' on':'')+(_dwgCur===d.seq?' sel':''); el.id='dpin'+d.seq;
     el.style.left=ps.x+'%'; el.style.top=ps.y+'%'; el.textContent=d.seq; el.title=d.name;
     el.onclick=function(ev){ev.stopPropagation();dwgSelDev(d.seq);};
     inner.appendChild(el);
   });
 }
 function dwgNav(d){ const n=_dwgPage+d; if(n<0||n>=_dwgPages)return; _dwgPage=n; dwgShowPage(); }
-function _dwgClearPins(){ document.querySelectorAll('#dwgInner .pin,#dwgInner .blob').forEach(e=>e.remove()); const c=document.getElementById('dwgCallout'); if(c)c.style.display='none'; _dwgCur=null; }
+function _dwgClearPins(){ document.querySelectorAll('#dwgInner .pin,#dwgInner .blob').forEach(e=>e.remove()); const c=document.getElementById('dwgCallout'); if(c)c.style.display='none'; }
 async function dwgLocate(){
   const btn=document.getElementById('dwgLoc');
   if(!_dvList.length){ alert('機器リストがありません。'); return; }
@@ -732,28 +746,31 @@ async function _goToDev(d){
   dwgSelDev(d.seq);
 }
 function dwgSelDev(seq){
-  if(_dwgCur!==null){ var op=document.getElementById('dpin'+_dwgCur),or=document.getElementById('dv'+_dwgCur),ob=document.getElementById('dblob'+_dwgCur); if(op)op.classList.remove('hot'); if(or)or.classList.remove('hot'); if(ob)ob.classList.remove('sel'); }
-  _dwgCur=seq;
-  var pin=document.getElementById('dpin'+seq), row=document.getElementById('dv'+seq), bl=document.getElementById('dblob'+seq), c=document.getElementById('dwgCallout');
-  if(row){ row.classList.add('hot'); row.scrollIntoView({block:'center',behavior:'smooth'}); }
-  if(bl){ bl.classList.add('sel'); }
-  if(pin){ pin.classList.add('hot'); pin.scrollIntoView({block:'center',behavior:'smooth'});
+  var prev=_dwgCur; _dwgCur=seq;
+  if(prev!==null&&prev!==undefined&&prev!==seq) _dwgNameStyle(prev);  // 前の選択を既定色/青へ戻す
+  _dwgNameStyle(seq);           // 選択=赤(未確認)/青(確認済み)
+  _dwgDrawMarks();              // 図面マーカーも sel/on を反映(赤/青)
+  var row=document.getElementById('dv'+seq), pin=document.getElementById('dpin'+seq), c=document.getElementById('dwgCallout');
+  if(row){ row.scrollIntoView({block:'center',behavior:'smooth'}); }
+  if(pin){ pin.scrollIntoView({block:'center',behavior:'smooth'});
     if(c){ c.textContent=pin.title||seq; c.style.left=pin.style.left; c.style.top=pin.style.top; c.style.display='block'; } }
   else if(c){ c.style.display='none'; }
 }
 // 「確認」= 消し込み。部品をマーカー塗り(blob.on)＋行を打消し線＋進捗更新。もう一度押すと解除。
 function dwgToggleChk(seq){
   _dwgChk[seq]=!_dwgChk[seq]; const on=_dwgChk[seq];
-  var btn=document.getElementById('dck'+seq), row=document.getElementById('dv'+seq), bl=document.getElementById('dblob'+seq);
-  if(btn){ btn.textContent=on?'✓済':'確認'; btn.style.background=on?'#2e9d52':'#e6e2d6'; btn.style.color=on?'#fff':'#333'; }
-  if(row){ row.style.background=on?'#e9f8ec':''; var nm=row.children[1]; if(nm){ nm.style.textDecoration=on?'line-through':''; nm.style.color=on?'#789':''; } }
-  if(bl){ bl.classList.toggle('on',on); }
+  var btn=document.getElementById('dck'+seq);
+  if(btn){ btn.textContent=on?'✓済':'確認'; btn.style.background=on?'#1565c0':'#e6e2d6'; btn.style.color=on?'#fff':'#333'; }
+  _dwgNameStyle(seq);   // 確認済み=青 / 未確認なら(選択中は赤・他は黒)
+  _dwgDrawMarks();      // 図面マーカーを青(on)へ
   _dwgUpdProg();
 }
 function _dwgUpdProg(){
   var el=document.getElementById('dwgProg'); if(!el)return;
   var n=0; _dvList.forEach(d=>{ if(_dwgChk[d.seq])n++; });
-  el.textContent='確認 '+n+' / '+_dvList.length;
+  var tot=_dvList.length;
+  if(tot>0 && n===tot){ el.textContent='✅ 確認完了 '+n+' / '+tot+'（漏れなし）'; el.style.color='#1565c0'; }
+  else { el.textContent='確認 '+n+' / '+tot; el.style.color='#2e7d46'; }
 }
 function render(d,filter){
   window._filter=filter||'all';
