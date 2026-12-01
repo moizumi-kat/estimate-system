@@ -4145,13 +4145,15 @@ def make_excel(panels):
     ws2.append(['■ セットコードに内包（セット選択時は積算ソフトが展開＝人の追加不要）'])
     ws2.append(['  ・操作/制御の付属品：表示灯(PL)・切替SW(COS)・押ボタン(PBS)・補助リレー(AUX-RY)・タイマ(T-RY)・ブザー(BZ) 等'])
     ws2.append(['    （受変電の段積/VCSセット16系・制御盤の制御一式21310 等に内包。個別選定で拾えない場合のみ人が追加）'])
+    ws2.append(['  ・特記仕様の附属品：透明保護カバー・変圧器温度計・コンデンサ圧力計・電子ブザー(DC100V)・保守用コンセント・MCCB2次側端子台 等'])
+    ws2.append(['    （多くは盤セット/制御一式に内包＝積算ソフトが展開。手本8案件で個別計上ゼロを確認＝原則このシステムは出さない。特記で別途必要時のみ人が追加）'])
     ws2.append(['★ 人が追加してください（図面に描かれず・制御/操作に無関係な付属品／予備品／集約判断の項目）'])
     ws2.append(['  ・スペースヒータ＋サーモ(寒冷地仕様時)、換気ガラリ、防油提、接地端子盤 等'])
     ws2.append(['  ・集合警報盤(例:40L)…各盤の遠方警報「一括」を集約する盤。警報点数(図面の遠方表示○の合計)で決まるため人が点数を数えて追加'])
     ws2.append(['  ・予備品(PF/補修塗料/DS棒/PL・FUSE他)・盤間接続費(作業員/交通費/諸経費) …「式」項目は人が追加'])
     ws2.append(['  ※ これらは図面に描かれていれば拾います。描かれていない物／集約判断の項目は人が追加してください。'])
     for _r in range(_hp, ws2.max_row+1):
-        ws2.cell(row=_r,column=1).font=Font(name=FONT,bold=(_r in (_hp,_hp+1,_hp+4,_hp+7)),color='9C3B00')
+        ws2.cell(row=_r,column=1).font=Font(name=FONT,bold=(_r in (_hp,_hp+1,_hp+4,_hp+9)),color='9C3B00')
     ws2.cell(row=_hp,column=1).fill=PatternFill('solid',start_color='FFF1DA')
     ws2.column_dimensions['A'].width=64; ws2.column_dimensions['B'].width=12
     buf=io.BytesIO(); wb.save(buf); buf.seek(0); return buf
