@@ -181,6 +181,30 @@ def _power_device_earth(draw_paths):
             for d, n in sorted(devs)]
 
 
+def _transmit_unit_earth(draw_paths):
+    """伝送ﾕﾆｯﾄ(DEVICE=CPU, PARTS='伝送ﾕﾆｯﾄ')の接地→BOX を生成する。手本裏取り(4-29033/5-26012:
+    伝送ﾕﾆｯﾄ:E→BOX)。伝送ﾕﾆｯﾄは外形/配置図(G/H)に在り build_sheet 未トレースで接地が欠落。
+    名称は手本の人の呼称(PARTS='伝送ﾕﾆｯﾄ')で出力(DEVICE='CPU'は別名解決できないため)。
+    ※信号(N1/N2)・電源は図面端子名が手本('N1信号'等)と異なり未一致=非生成(安全側)。接地のみ。
+    CPUのある盤のみ発火=他盤は空=回帰ゼロ。追加のみ=ネット併合=recall単調非減少=◎誤答ゼロ。"""
+    names = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '').upper() == 'CPU':
+                nm = a.get('PARTS', '').strip() or '伝送ﾕﾆｯﾄ'
+                d1 = str(a.get('DEVICE1', '')).strip()
+                names.add(f'{nm}-{d1}' if re.fullmatch(r'\d+', d1) else nm)
+    return [{'from': f'{nm}:E', 'to': 'BOX:', 'circuit': '', 'phase': 'E', 'confidence': '要確認'}
+            for nm in sorted(names)]
+
+
 def _fan_earth(draw_paths):
     """換気扇(DEVICE=FAN)の接地 FAN-<n>:E → BOX(盤の接地箱) を生成する。
     換気扇は接地端子(E)を持ち、盤の筐体接地箱へ落ちる(標準・手本裏取り: 5-29026 FAN-1:E→BOX /
@@ -1844,6 +1868,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_amp_wiring(draw_paths))
     # インバータ/直流リアクトル(INV/DCR)の接地→BOX。INV/DCRを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_power_device_earth(draw_paths))
+    # 伝送ﾕﾆｯﾄ(CPU)の接地→BOX。伝送ﾕﾆｯﾄを持つ盤のみ発火=他盤は空=回帰ゼロ。
+    wires.extend(_transmit_unit_earth(draw_paths))
     # 一括警報母線(集合故障)の86X接点並列バス。母線(横並び86X≥5)のある盤のみ発火=回帰ゼロ。
     wires.extend(_collective_fault_bus(draw_paths))
     # 分岐遮断器の警報共通ALc→同回路ロックリレー86X:5(集合警報母線)。集合86X母線のある盤のみ発火=回帰ゼロ。
