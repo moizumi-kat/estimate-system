@@ -130,8 +130,33 @@ def test_resolve_multi_aux_relay():
         cr.scan = orig
 
 
+def test_resolve_points_user_confirm():
+    # ユーザ確認ピン(cross_learn.learned_pins)が接点側端子を上書きする(本番=採点パスへ直結)。
+    # 未確認(learned={})なら標準割付と完全一致=回帰ゼロ。確認があれば接点側のみ確定値、COMは保持。
+    orig = cr.scan
+    cr.scan = lambda paths: {
+        '86X-101': {'unlabeled': [{'type': 'a', 'base': '86X', 'x': 0.0, 'y': 100.0,
+                                   'tb': '0,0,0,-100', 'deg': 0}],
+                    'labeled_pins': set()},
+    }
+    try:
+        base = cr.resolve_points(['x'], inv={}, learned={})
+        assert base[('86X-101', 0.0, 100.0)] == '13'        # 上(COM側)
+        assert base[('86X-101', 0.0, 0.0)] == '14'          # 下(接点側)
+        # 第1a接点(a1)の確認ピン=99 → 接点側(下)が99に、COM側(上=13)は保持。
+        conf = cr.resolve_points(['x'], inv={}, learned={('86X', 'a1'): '99'})
+        assert conf[('86X-101', 0.0, 100.0)] == '13'        # COM側は不変
+        assert conf[('86X-101', 0.0, 0.0)] == '99'          # 接点側=ユーザ確認値
+        # 別マーカー(a2)の確認は当該接点に影響しない(回帰ゼロの局所性)。
+        other = cr.resolve_points(['x'], inv={}, learned={('86X', 'a2'): '77'})
+        assert other == base
+    finally:
+        cr.scan = orig
+
+
 if __name__ == '__main__':
     test_contact_type(); test_is_aux_relay(); test_std_pins()
     test_resolve_relay_single_vs_power(); test_resolve_points(); test_resolve_points_inventory()
     test_resolve_breaker_alarm(); test_resolve_multi_aux_relay()
+    test_resolve_points_user_confirm()
     print('contact_resolve tests: OK')

@@ -228,7 +228,7 @@ def _is_breaker(sym):
     return cross_learn.device_type(sym).upper().startswith(('MCCB', 'ELCB'))
 
 
-def resolve_points(draw_paths, markers=False, inv=None):
+def resolve_points(draw_paths, markers=False, inv=None, learned=None):
     """接点候補を『端点座標単位』で返す。戻り: {(device, x, y): pin}。
     edge_trace の '?' 端点を (device, 近傍座標) で引いて置換するための地図。
     割付規則(現場確認・ユーザー整理): 同種接点は電気的に等価なので『空き端子を小さい順に割付』。
@@ -238,11 +238,27 @@ def resolve_points(draw_paths, markers=False, inv=None):
     ・遮断器(MCCB/ELCB)の警報接点 → ALc/ALa/ALb(警報端子)。
     ・c接点(切替/位置接点=_LS_C)は NO/NC 一律でないため割り付けない → markers=True なら c? マーカー
       (要確認)。◎誤答ゼロ(標準a/bは機能等価なので割付自由、正解判定は実番号でなく同じ機能の端子かで見る。
-      曖昧なc接点は△=要確認のまま)。"""
+      曖昧なc接点は△=要確認のまま)。
+
+    ユーザ確認ピン(cross_learn.learned_pins)を最優先で反映(本番=採点パスへ直結):
+      現場でユーザが pin_confirm した接点ピンを製番横断(≥2製番・矛盾なし=◎誤答ゼロ)で規則化した
+      {(機器型, マーカー): ピン} を `learned` で受け取る(None→自動ロード)。マーカーは
+      '<接点種><序数>'(読み順1始まり。例 a接点1個目=a1, b接点2個目=b2)で pin_confirm キーの
+      '機器:マーカー' の後半と一致させる。確認値は当該接点の『接点側端子』(COMでない側=下端子)を
+      上書きし、COM側はモデル/在庫の値を保つ。未確認(=空)なら一切変化せず回帰ゼロ。これにより
+      device_register(機種登録→terminal_library)・contact_inventory(手本学習)に加え、
+      ユーザの接点ピン確認も build_sheet(本番From-To)へ効くようになる。"""
     from . import contact_inventory
     inv = inv if inv is not None else contact_inventory.load()
+    if learned is None:
+        try:
+            from . import cross_learn as _cl
+            learned = _cl.learned_pins()
+        except Exception:
+            learned = {}
     pt_pin = {}
     for sym, info in scan(draw_paths).items():
+        dt = cross_learn.device_type(sym)
         groups = collections.defaultdict(list)
         for u in info['unlabeled']:
             groups[u['type']].append(u)
@@ -265,8 +281,14 @@ def resolve_points(draw_paths, markers=False, inv=None):
                     pins = pool[i]                             # 標準a/b接点=機能正しいピンを小さい順に
                 else:
                     pins = None                                # c接点(切替)等=未割付(マーカー=要確認)
-                if pins:
-                    pt_pin[(sym, top[0], top[1])] = pins[0]
+                # ユーザ確認ピン(cross_learn)で接点側端子(下端子)を上書き(最優先)。
+                conf = learned.get((dt, f'{ct}{i + 1}')) if learned else None
+                if conf is not None:
+                    com = pins[0] if pins else None
+                    pins = (com, conf)
+                if pins and pins[1] is not None:
+                    if pins[0] is not None:
+                        pt_pin[(sym, top[0], top[1])] = pins[0]
                     pt_pin[(sym, bot[0], bot[1])] = pins[1]
                 elif markers:
                     mk = _TYPE_MARK.get(ct)

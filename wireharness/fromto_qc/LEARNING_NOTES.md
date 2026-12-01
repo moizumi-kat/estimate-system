@@ -1769,3 +1769,28 @@ SPUサージ防護・1φ3W主幹MCCB-A/B・接地のBOX行き・中性線渡り�
   合計 80.01→80.38%。
 - 残(5-12043): 86X↔MCCB トリップ入力(ALc/ALa→86X:5・14辺)・86X↔51/30X駆動・CP制御電源タップ・
   43/52X/切 制御接点 等が継続クラスタ。これらは母線でなく各回路の個別シーケンス線でトポロジ追跡が要る。
+
+## 0bc-64 ユーザ確認ピン(pin_confirm→cross_learn)を本番採点パス(contact_resolve)へ接続(2026-12-01)
+- 背景(茂泉様指摘「相当なリレー情報を渡した・追加入力の仕組みも作らせた」を受けた棚卸し):
+  リレー知識・ユーザ入力は4系統あり、採点/出荷パス(harness_produce.produce→harness_sheet.build_sheet)への
+  接続状況は以下だった。
+  - ① 機種登録 device_register.register_pattern → terminal_library.json：**接続済**(contact_resolve が読む)。
+    提供PDF(富士/オムロン/IDEC/共立継器 リレータイマー)で RU4S/RU2S/R87F/H3CR/MS4S を裏取り登録済(e6f2602)。
+  - ② 手本学習 contact_inventory(52/42/51/6 等の接点在庫)：**接続済**(contact_resolve が読む)。
+  - ③ ユーザ接点ピン確認 seiban_config.pin_confirm → cross_learn.learned_pins(製番横断・≥2製番一致・矛盾なし)：
+    **未接続**(harness_draft のみ読み、採点パスの contact_resolve は読んでいなかった)=今回の穴。
+  - ④ terminal_feedback(CSV取込)：確認UI(stage_interactive)の付番のみ。別numbering系で build_sheet とは
+    ランキング規約が異なり直移植は不整合リスク(別途)。
+- 実装: contact_resolve.resolve_points に `learned`(None→cross_learn.learned_pins() 自動ロード)を追加。
+  各推論接点について marker='<接点種><序数>'(読み順1始まり。pin_confirm キー '機器:marker' の後半=例 '52-101:a1')で
+  (機器型,marker)→確認ピンを引き、**接点側端子(下端子=COMでない側)を確定値で上書き**(COM側はモデル/在庫を保持)。
+  pin_confirm 未入力時 learned={} → conf=None → 既存と同一コードパス=無改変。edge_trace/harness_sheet 呼出は既定
+  引数で不変。
+- 安全則: cross_learn は ≥2製番一致・値一意(矛盾ゼロ)でのみ規則化(◎誤答ゼロ)。接点側のみ上書き・端点数不変
+  (合成確認(52,a1)→99 で52の第1a接点21端点のみ変化・総点数574不変を実機確認)。
+- 回帰ゼロ(全13・dev_level=False・na=True 実測): learned空のため 2155/2681(80.38%)で30X後と完全一致(退行0)。
+  単体テスト test_resolve_points_user_confirm(no-op・接点側上書き・他marker非干渉)を追加。
+- 効果: 今後ユーザが pin_confirm で接点ピンを確認(≥2製番)すると、確認UIだけでなく**本番From-To(採点・出荷)**に
+  直接反映され一致率に効く。①②③が揃い、提供リレー情報＋ユーザ追加入力の双方が採点パスへ通った。
+- 要確認(茂泉様): 本番の入力UIが書く pin_confirm キーの形式。本実装は '機器:<接点種><序数>'(例 '52-101:a1'、
+  接点種 a/b/aL/bL/c)前提。UIの実形式(特に端点の粒度=接点単位か端点単位か)が異なれば reader 側を合わせる。
