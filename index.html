@@ -536,6 +536,7 @@ let _dwgURLs=[], _dvList=[], _dwgFile=0, _dwgPage=0, _dwgPages=1, _dwgCur=null;
 let _dwgPos={};     // seq -> {file,page,x,y}  位置(AI推定・ページ移動後も保持)
 let _dwgChk={};     // seq -> true  確認済み(消し込み)
 let _dwgColored=false;   // 記号着色の表示中フラグ(advisory)
+let _dwgPlaceMode=false;  // 手で位置を置くモード(選択中の機器を図面タップで配置/修正)
 let _dwgFiles=[];   // 表示対象の図面: [{name, file?(端末メモリ), fidx?(サーバ保存)}]
 // 現在の図面を file(端末メモリ) か fidx(サーバ保存) でFormDataに積む
 function _dwgSrcFd(fd){ var e=_dwgFiles[_dwgFile]; if(e&&e.file){ fd.append('file',e.file); } else if(e){ fd.append('fidx',e.fidx); } return fd; }
@@ -569,7 +570,7 @@ async function toggleDrawing(){
     alert('図面データが見つかりません。\nお手数ですが、同じ図面をもう一度「図面をアップロード」から選び直してください。選定結果はそのまま使えます。');
     return;
   }
-  _buildDevList(); _dwgFile=0; _dwgPage=0;
+  _buildDevList(); _dwgFile=0; _dwgPage=0; _dwgPlaceMode=false;
   p=document.createElement('div'); p.id='dwgPane';
   p.style.cssText='position:fixed;inset:0;background:#f7f5ef;z-index:9999;display:flex;flex-direction:column';
   const fopts=_dwgFiles.map((f,i)=>'<option value="'+i+'">'+esc(f.name)+'</option>').join('');
@@ -581,14 +582,16 @@ async function toggleDrawing(){
      '<span id="dwgPg" style="font-size:12px;min-width:84px;text-align:center"></span>'+
      '<button onclick="dwgNav(1)" style="padding:4px 10px;border:0;border-radius:5px;cursor:pointer">▶</button>'+
      '<button id="dwgLoc" onclick="dwgLocate()" style="margin-left:6px;background:#e0a000;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">この図面の位置を自動付け(AI)</button>'+
+     '<button id="dwgNext" onclick="dwgNextUnchk()" style="margin-left:6px;background:#2e7d46;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">▶ 次の未確認へ</button>'+
+     '<button id="dwgPlaceBtn" onclick="dwgTogglePlace()" style="margin-left:6px;background:#6b7a8d;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">✋ 手で位置</button>'+
      '<button id="dwgSym" onclick="dwgSymColor()" style="margin-left:6px;background:#1565c0;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">🎨 記号で着色(AI)</button>'+
      '<button onclick="toggleDrawing()" style="margin-left:auto;background:#c0504d;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">閉じる</button>'+
    '</div>'+
-   '<div style="font-size:11px;color:#7a5c1a;background:#fffbe9;padding:5px 10px">表の行or赤数字をタップで対応箇所が光ります。確認したら「確認」ボタンで部品をマーカー塗り(消し込み)。 <b id="dwgProg" style="color:#2e7d46">確認 0 / '+_dvList.length+'</b> ／「位置を自動付け(AI)」で機器に番号、「記号で着色(AI)」で機器記号を色分け（どちらも位置は概略・要目視確認）。</div>'+
+   '<div style="font-size:11px;color:#7a5c1a;background:#fffbe9;padding:5px 10px">表の行or赤数字をタップで対応箇所が光ります。確認したら「確認」ボタンで部品をマーカー塗り(消し込み)。 <b id="dwgProg" style="color:#2e7d46">確認 0 / '+_dvList.length+'</b> ／「▶次の未確認へ」で残りを順送り、「✋手で位置」ON＋機器選択＋図面タップでマーカーを正確に配置/修正できます。位置は概略(AI)なので要目視確認。</div>'+
    '<div id="dwgSymInfo" style="display:none;font-size:11px;color:#0d47a1;background:#e8f1fb;padding:5px 10px;border-top:1px solid #c7ddf3"></div>'+
    '<div id="dwgBody" style="flex:1;display:flex;min-height:0">'+
      '<div id="dwgImgWrap" style="flex:1 1 62%;position:relative;overflow:auto;background:#e8e8e8;min-width:0">'+
-       '<div id="dwgInner" style="position:relative;display:inline-block;min-width:100%">'+
+       '<div id="dwgInner" onclick="dwgPlaceClick(event)" style="position:relative;display:inline-block;min-width:100%">'+
          '<img id="dwgImg" style="display:block;width:100%" alt="図面">'+
          '<div class="callout" id="dwgCallout"></div>'+
        '</div></div>'+
@@ -659,8 +662,11 @@ async function dwgLocate(){
   if(!_dvList.length){ alert('機器リストがありません。'); return; }
   if(btn){btn.disabled=true;btn.textContent='AIが位置を推定中…';}
   try{
+    // 未位置の機器のみ送る(既付与・手で置いた位置を上書きしない・Visionコスト削減)
+    const todo=_dvList.filter(d=>!_dwgPos[d.seq]);
+    if(!todo.length){ alert('未位置の機器はありません（全て位置付け済み）。残りは「✋手で位置」で微調整できます。'); if(btn){btn.disabled=false;btn.textContent='この図面の位置を自動付け(AI)';} return; }
     const fd=_dwgSrcFd(new FormData()); fd.append('page',_dwgPage);
-    fd.append('names',JSON.stringify(_dvList.map(d=>({i:d.seq,name:d.name}))));
+    fd.append('names',JSON.stringify(todo.map(d=>({i:d.seq,name:d.name}))));
     const r=await fetch('/api/locate',{method:'POST',body:fd}); const j=await r.json();
     const pos=(j&&j.pos)||[];
     // このページで特定できた機器の位置を保持(ページ移動後も残す)
@@ -691,6 +697,39 @@ async function dwgSymColor(){
     if(btn)btn.textContent='🎨 元の図面に戻す';
   }catch(e){ alert('記号着色に失敗しました: '+e); }
   finally{ if(btn){btn.disabled=false; if(!_dwgColored)btn.textContent='🎨 記号で着色(AI)';} }
+}
+// 手で位置を置くモード切替。ONで図面タップ=選択中の機器のマーカーを配置/修正。
+function dwgTogglePlace(){
+  _dwgPlaceMode=!_dwgPlaceMode;
+  var b=document.getElementById('dwgPlaceBtn'), inner=document.getElementById('dwgInner');
+  if(b){ b.style.background=_dwgPlaceMode?'#2e7d46':'#6b7a8d'; b.textContent=_dwgPlaceMode?'✋配置中(図面をタップ)':'✋ 手で位置'; }
+  if(inner) inner.style.cursor=_dwgPlaceMode?'crosshair':'';
+}
+// 図面タップ: 配置モードかつ機器選択中なら、その機器の位置を(クリック%)に設定/修正。
+function dwgPlaceClick(ev){
+  if(!_dwgPlaceMode) return;
+  if(_dwgCur===null||_dwgCur===undefined){ alert('先に右の一覧か赤数字で機器を選んでから、図面上の位置をタップしてください。'); return; }
+  var inner=document.getElementById('dwgInner'); if(!inner) return;
+  var rect=inner.getBoundingClientRect(); if(!rect.width||!rect.height) return;
+  var x=((ev.clientX-rect.left)/rect.width)*100, y=((ev.clientY-rect.top)/rect.height)*100;
+  x=Math.max(0,Math.min(100,x)); y=Math.max(0,Math.min(100,y));
+  _dwgPos[_dwgCur]={file:_dwgFile,page:_dwgPage,x:x,y:y};
+  _dwgDrawMarks(); dwgSelDev(_dwgCur);
+}
+// 次の未確認(消し込み未)の機器へ。別ページ/別図面にマーカーがあれば自動で切替えて選択。
+function dwgNextUnchk(){
+  if(!_dvList.length){ alert('機器リストがありません。'); return; }
+  var n=_dvList.length, idx=_dvList.findIndex(d=>d.seq===_dwgCur);
+  for(var k=1;k<=n;k++){ var d=_dvList[((idx<0?-1:idx)+k)%n]; if(!_dwgChk[d.seq]){ _goToDev(d); return; } }
+  alert('未確認の機器はありません（全て消し込み済みです）。');
+}
+async function _goToDev(d){
+  var ps=_dwgPos[d.seq];
+  if(ps){
+    if(ps.file!==_dwgFile){ var sel=document.getElementById('dwgFsel'); if(sel)sel.value=ps.file; await dwgSetFile(ps.file); }
+    if(ps.page!==_dwgPage){ _dwgPage=ps.page; await dwgShowPage(); }
+  }
+  dwgSelDev(d.seq);
 }
 function dwgSelDev(seq){
   if(_dwgCur!==null){ var op=document.getElementById('dpin'+_dwgCur),or=document.getElementById('dv'+_dwgCur),ob=document.getElementById('dblob'+_dwgCur); if(op)op.classList.remove('hot'); if(or)or.classList.remove('hot'); if(ob)ob.classList.remove('sel'); }

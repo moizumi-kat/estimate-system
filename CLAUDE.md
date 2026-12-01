@@ -310,6 +310,11 @@ Claude(1回目) ∩ Gemini 2.5 Pro(2回目)
   - 位置は`_dwgPos[seq]={file,page,x,y}`で保持＝**ページ移動後もマーカーが残る**(従来はページ切替で消えていた)。消し込みは`_dwgChk[seq]`。選定結果が変わって機器数が変化したらseq採番ズレのため両者リセット。
   - 位置は**Vision概略(数%誤差・当たり付け)**＝「どこから来たか」を即座に示す用途。最終目視は人。◎誤答ゼロ・積算額に無影響。
   - 検証：`node --check`でJS構文OK。新関数`_dwgDrawMarks`/`dwgToggleChk`/`_dwgUpdProg`、`dwgSelDev`にblob.sel連動を追加。
+- 【2026-12 消し込みビューア強化(茂泉様要望「確認する機器の着色」・locate方式／index.htmlのみ・advisory・回帰ゼロ)】確認を速く・漏れなく・正確にする3点:
+  - **手で位置を置く/直す(`dwgTogglePlace`/`dwgPlaceClick`)**：「✋手で位置」ON＋機器選択＋図面タップで、その機器の着色マーカーをクリック位置(%)に配置/修正(`_dwgPos`更新→`_dwgDrawMarks`)。**Vision位置の数%誤差を人が即修正でき、locateで見つからない機器も着色・消し込み可能**。座標はinnerのgetBoundingClientRect基準(スクロール非依存)。
+  - **「▶次の未確認へ」(`dwgNextUnchk`/`_goToDev`)**：`_dwgChk`未の次機器へ順送り。別ページ/別図面にマーカーがあれば`dwgSetFile`/`dwgShowPage`をawaitで切替えてから選択＝消し込みの取りこぼし防止。
+  - **位置自動付けは「未位置のみ」送信(`dwgLocate`)**：`_dwgPos`未設定の機器だけを`/api/locate`へ＝既付与・手動配置を上書きせず、Visionコスト削減。全付与済なら「手で位置で微調整を」と案内。
+  - 位置精度はVision概略のまま(当たり付け)＝最終目視は人。抽出/選定・積算額に無影響(◎誤答ゼロ)。`node --check`でJS構文OK。
 
 ## 11. 複数人同時利用(2026-11／5人想定・t3.medium格上げ)
 - **格上げ**: 本番EC2 `mitsumori-server`(i-0506f4e7ee413a064・Elastic IP 18.178.195.90) を t3.micro→**t3.medium(4GB)**。停止保護(disableApiStop)ONのため一旦オフ→停止→タイプ変更→起動→保護ON。EBS保持でデータ/swap/systemd不変。
