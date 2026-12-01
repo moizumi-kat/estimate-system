@@ -141,14 +141,22 @@ def _fan_earth(draw_paths):
             for n in sorted(fans, key=lambda s: int(s))]
 
 
+# 集合母線を張る補助リレーと、その共通レール端子。
+#   86X(ロックリレー)=各回路の故障トリップ接点を共通母線に並列タップ→ブザー。レール=:5,:6。
+#   30X(RU2S集合表示リレー)=各回路の表示リレーCOM(端子1)を共通レールへ連結(5-12043 F008で裏取り)。
+# 端子は実在固定(自由でない)で手本が正。device→[共通レール端子]。
+_COMMON_BUS = {'86X': ['5', '6'], '30X': ['1']}
+
+
 def _collective_fault_bus(draw_paths):
-    """一括警報(集合故障)母線の生成。集合警報シートでは各回路のロックリレー 86X の接点が
-    共通母線に並列タップされ(どれか1つでもトリップ→ブザー)、手本は全86X接点の:5を共通レール・
-    :6を共通レールに連結する(5-12043 F008 = 27個の86Xが一列)。トレーサ(build_sheet)は
-    この母線の端子を6/7とバラバラに読み手本の:5/:6レールと噛み合わないため、母線を補う。
-    検出: 同一シート・同一y帯(±30)にDEVICE=86Xの接点INSERTが多数(≥5)横並び=母線。
-    生成: x順に隣接する86Xの :5→:5 と :6→:6 を連結(2レール並列)。母線のある盤のみ発火=回帰ゼロ。
-    追加のみ=ネット併合=recall単調非減少=◎誤答ゼロ(手本も全86Xを共通母線へ束ねる)。"""
+    """一括警報/集合表示母線の生成。集合シートでは各回路の補助リレー(86X・30X)の
+    共通端子が1本の母線に並列タップされ、手本は全リレーの該当端子を共通レールへ連結する
+    (5-12043 F008 = 86X27個・30X一列)。トレーサ(build_sheet)はこの母線端子をバラバラに
+    読み手本の共通レールと噛み合わないため、母線を補う。
+    検出: 同一シート・同一y帯(±30)に DEVICE∈_COMMON_BUS の接点INSERTが多数(≥5)横並び=母線。
+    生成: x順に隣接するリレーの 共通端子→共通端子 を連結(86X=:5/:6の2レール, 30X=:1)。
+    母線のある盤のみ発火=回帰ゼロ。追加のみ=ネット併合=recall単調非減少=◎誤答ゼロ
+    (手本も全リレーを共通母線へ束ねる)。"""
     if not _EXP_COLLECTIVE_BUS:
         return []
     import collections as _c
@@ -158,32 +166,33 @@ def _collective_fault_bus(draw_paths):
             doc = ezdxf.readfile(p)
         except Exception:
             continue
-        # 86X接点INSERT(DEVICE=86X・数字回路)を (round(y/60)) 帯でグループ化
-        band = _c.defaultdict(list)
+        # 対象リレーINSERT(DEVICE∈_COMMON_BUS・数字回路)を device別・(round(y/60)) 帯でグループ化
+        bydev = _c.defaultdict(lambda: _c.defaultdict(list))
         for ins in doc.modelspace().query('INSERT'):
             if not ins.attribs:
                 continue
             a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
-            if a.get('DEVICE', '').upper() == '86X' and re.fullmatch(r'\d+', str(a.get('DEVICE1', ''))):
+            dev = a.get('DEVICE', '').upper()
+            if dev in _COMMON_BUS and re.fullmatch(r'\d+', str(a.get('DEVICE1', ''))):
                 try:
                     pos = ins.dxf.insert
-                    band[round(pos.y / 60.0)].append((pos.x, str(a['DEVICE1'])))
+                    bydev[dev][round(pos.y / 60.0)].append((pos.x, str(a['DEVICE1'])))
                 except Exception:
                     continue
-        for _k, members in band.items():
-            # 同一回路の複数インスタンスは最寄り1つに畳む(x順で一意の回路列に)
-            seen = {}
-            for x, no in sorted(members):
-                seen.setdefault(no, x)
-            if len(seen) < 5:            # 一括母線=多数の86Xが横並び。少数の帯は対象外(回帰ゼロ)
-                continue
-            order = [no for no, _x in sorted(seen.items(), key=lambda kv: kv[1])]
-            for i in range(len(order) - 1):
-                a_, b_ = order[i], order[i + 1]
-                wires.append({'from': f'86X-{a_}:5', 'to': f'86X-{b_}:5',
-                              'circuit': '', 'phase': '', 'confidence': '要確認'})
-                wires.append({'from': f'86X-{a_}:6', 'to': f'86X-{b_}:6',
-                              'circuit': '', 'phase': '', 'confidence': '要確認'})
+        for dev, band in bydev.items():
+            for _k, members in band.items():
+                # 同一回路の複数インスタンスは最寄り1つに畳む(x順で一意の回路列に)
+                seen = {}
+                for x, no in sorted(members):
+                    seen.setdefault(no, x)
+                if len(seen) < 5:        # 一括母線=多数のリレーが横並び。少数の帯は対象外(回帰ゼロ)
+                    continue
+                order = [no for no, _x in sorted(seen.items(), key=lambda kv: kv[1])]
+                for t in _COMMON_BUS[dev]:
+                    for i in range(len(order) - 1):
+                        a_, b_ = order[i], order[i + 1]
+                        wires.append({'from': f'{dev}-{a_}:{t}', 'to': f'{dev}-{b_}:{t}',
+                                      'circuit': '', 'phase': '', 'confidence': '要確認'})
     return wires
 
 
