@@ -141,10 +141,18 @@ def _color_glyph(out_img, gray, x1, y1, x2, y2, color):
     hmask = np.zeros_like(ink); hmask[wire_rows, :] = 255
     wires = cv2.bitwise_or(cv2.bitwise_and(vl, vmask), cv2.bitwise_and(hl, hmask))
     sym = cv2.subtract(ink, wires)
-    inner = np.zeros_like(sym); inner[m:m + bh, m:m + bw] = 255   # 隣接記号を塗らない(箱の辺は内側なので含む)
-    sym = cv2.bitwise_and(sym, inner)
-    sym = cv2.dilate(sym, np.ones((2, 2), 'uint8'))
-    out_img[yy1:yy2, xx1:xx2][sym > 0] = color
+    # 箱の中心核に連結したink(=箱の全辺＋中身)を着色。テンプレ枠が実際の箱よりわずかに狭くても、
+    # 連結成分で辿るので右辺等のはみ出しも塗れる。連結しない隣接記号/配線は塗らない。
+    num, lab = cv2.connectedComponents(sym, connectivity=8)
+    cy1 = m + 1; cy2 = max(cy1 + 1, m + bh - 1); cx1 = m + 1; cx2 = max(cx1 + 1, m + bw - 1)
+    core = lab[cy1:cy2, cx1:cx2]
+    keep = [int(v) for v in np.unique(core) if v != 0]
+    if keep:
+        mask = np.isin(lab, keep).astype('uint8') * 255
+    else:   # フォールバック: 従来の矩形内
+        mask = np.zeros_like(sym); mask[m:m + bh, m:m + bw] = sym[m:m + bh, m:m + bw]
+    mask = cv2.dilate(mask, np.ones((2, 2), 'uint8'))
+    out_img[yy1:yy2, xx1:xx2][mask > 0] = color
 
 
 def detect(png_bytes, tset=None):
