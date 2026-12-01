@@ -109,7 +109,12 @@ def set_tb_assign(seiban, circuit, block):
 
 def pin_confirm(seiban):
     """確認済の端子番号(ピン) {キー(str): ピン(str)}。
-    キーは '機器:接点識別'(例 '52-101:a1')など確認UI側で一意に決める。無ければ空 dict。"""
+    キー形式(正本・茂泉様確定 2026-12-01)= '<機器>:<接点種><序数>'。
+      ・機器 = 記号(例 '52-101')。cross_learn が型('52')へ正規化。
+      ・接点種 = a / b / aL(a接点警報) / bL(b接点警報) / c(切替)。
+      ・序数 = 同一接点種の読み順(上→左、1始まり)。例 '52-101:a1' '86X-103:b2'。
+    キーは contact_resolve.pin_confirm_key(dev,ct,序数) で組み立て、読む側(cross_learn.learned_pins→
+    contact_resolve.resolve_points=本番採点パス)と同一規約。無ければ空 dict。"""
     m = get(seiban).get('pin_confirm', {})
     return {str(k): str(v) for k, v in m.items()}
 

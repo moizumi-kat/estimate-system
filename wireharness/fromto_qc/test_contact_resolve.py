@@ -130,6 +130,17 @@ def test_resolve_multi_aux_relay():
         cr.scan = orig
 
 
+def test_contact_marker_and_key():
+    # 正本の綴り規約(<機器>:<接点種><序数>)。確認UIと採点パスで共有。
+    assert cr.contact_marker('a', 1) == 'a1'
+    assert cr.contact_marker('b', 2) == 'b2'
+    assert cr.contact_marker('a_alarm', 1) == 'aL1'
+    assert cr.contact_marker('b_alarm', 3) == 'bL3'
+    assert cr.contact_marker('c', 1) == 'c1'
+    assert cr.pin_confirm_key('52-101', 'a', 1) == '52-101:a1'
+    assert cr.pin_confirm_key('86X-103', 'a_alarm', 2) == '86X-103:aL2'
+
+
 def test_resolve_points_user_confirm():
     # ユーザ確認ピン(cross_learn.learned_pins)が接点側端子を上書きする(本番=採点パスへ直結)。
     # 未確認(learned={})なら標準割付と完全一致=回帰ゼロ。確認があれば接点側のみ確定値、COMは保持。
@@ -158,5 +169,5 @@ if __name__ == '__main__':
     test_contact_type(); test_is_aux_relay(); test_std_pins()
     test_resolve_relay_single_vs_power(); test_resolve_points(); test_resolve_points_inventory()
     test_resolve_breaker_alarm(); test_resolve_multi_aux_relay()
-    test_resolve_points_user_confirm()
+    test_contact_marker_and_key(); test_resolve_points_user_confirm()
     print('contact_resolve tests: OK')

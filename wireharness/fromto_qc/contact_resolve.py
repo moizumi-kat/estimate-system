@@ -52,6 +52,23 @@ def contact_type(block_name):
     return None
 
 
+# 接点種(内部type) → 確認マーカーの接点種文字(a/b/aL/bL/c)。pin_confirm キーの綴りの正本。
+_MARK_LETTER = {'a': 'a', 'b': 'b', 'a_alarm': 'aL', 'b_alarm': 'bL', 'c': 'c'}
+
+
+def contact_marker(ct, ordinal):
+    """接点種(a/b/a_alarm/b_alarm/c)と序数(1始まり・読み順) → マーカー '<接点種文字><序数>'。
+    例 contact_marker('a',1)='a1', contact_marker('a_alarm',2)='aL2'。
+    pin_confirm キー '<機器>:<marker>' の後半＝確認UI・採点パスで共有する正本の綴り(茂泉様確定)。"""
+    return f'{_MARK_LETTER.get(ct, ct)}{int(ordinal)}'
+
+
+def pin_confirm_key(dev, ct, ordinal):
+    """確認UIが seiban_config.set_pin_confirm に渡すキー '<機器>:<接点種><序数>' を組み立てる。
+    例 pin_confirm_key('52-101','a',1)='52-101:a1'。読む側(cross_learn/contact_resolve)と同一規約。"""
+    return f'{dev}:{contact_marker(ct, ordinal)}'
+
+
 def _std_pins(ctype, nth):
     """接点種別と第n接点(1始まり) → 標準ピン対。a接点=NO(n3-n4)/b接点=NC(n1-n2)。
     contact_pins.nth_aux を使う。種別不明は None。"""
@@ -139,16 +156,21 @@ def resolve(draw_paths):
             seen[ct] += 1
             relay = is_aux_relay(u.get('base', sym))
             pins = _std_pins(ct, idx + 1)
+            # 確認UI/採点パス共有の正本キー(<機器>:<接点種><序数>)。ユーザはこのキーで端子を確認する。
+            marker = contact_marker(ct, idx + 1)
+            ckey = pin_confirm_key(sym, ct, idx + 1)
             # 確実に出せるのは『補助リレーで、その種別の接点が機器内に1つ』の時のみ。
             if relay and by_type[ct] == 1 and pins:
                 out.append({'device': sym, 'type': ct, 'pins': pins,
                             'confidence': '確度:精査', 'x': u['x'], 'y': u['y'],
+                            'marker': marker, 'confirm_key': ckey,
                             'basis': f'補助リレーの{ct}接点が1つ→標準ピン(NO=n3n4/NC=n1n2)候補'})
             else:
                 # 動力用(52等)/多接点はピン未確定(機器＋種別のみ)。参考ピンは pins_guess。
                 reason = '動力用/非リレー' if not relay else f'{ct}接点が複数'
                 out.append({'device': sym, 'type': ct, 'pins': None, 'pins_guess': pins,
                             'confidence': '要確認', 'x': u['x'], 'y': u['y'],
+                            'marker': marker, 'confirm_key': ckey,
                             'basis': f'{reason}→ピン未確定(要確認)'})
     return out
 
@@ -282,7 +304,8 @@ def resolve_points(draw_paths, markers=False, inv=None, learned=None):
                 else:
                     pins = None                                # c接点(切替)等=未割付(マーカー=要確認)
                 # ユーザ確認ピン(cross_learn)で接点側端子(下端子)を上書き(最優先)。
-                conf = learned.get((dt, f'{ct}{i + 1}')) if learned else None
+                # マーカー規約は contact_marker(正本)。pin_confirm キー '<機器>:<接点種><序数>' と一致。
+                conf = learned.get((dt, contact_marker(ct, i + 1))) if learned else None
                 if conf is not None:
                     com = pins[0] if pins else None
                     pins = (com, conf)
