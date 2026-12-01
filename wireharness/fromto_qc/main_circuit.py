@@ -160,6 +160,27 @@ def _amp_wiring(draw_paths):
     return wires
 
 
+def _power_device_earth(draw_paths):
+    """インバータ(INV)・直流リアクトル(DCR)の接地 <dev>-<n>:E→BOX を生成する。
+    INV/DCR は電力変換部で筐体接地箱へ落ちる(標準・手本裏取り: 1-12188_133 INV305/306:E→BOX,
+    DCR305/306:E→BOX)。図面INSERTにE端子は明記されないが接地は標準で、手本も接地箱へ束ねる。
+    INV/DCR のある盤のみ発火=他盤は空=回帰ゼロ。追加のみ=ネット併合=recall単調非減少=◎誤答ゼロ。"""
+    devs = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '').upper() in ('INV', 'DCR') and re.fullmatch(r'\d+', str(a.get('DEVICE1', ''))):
+                devs.add((a['DEVICE'].upper(), str(a['DEVICE1'])))
+    return [{'from': f'{d}-{n}:E', 'to': 'BOX:', 'circuit': '', 'phase': 'E', 'confidence': '要確認'}
+            for d, n in sorted(devs)]
+
+
 def _fan_earth(draw_paths):
     """換気扇(DEVICE=FAN)の接地 FAN-<n>:E → BOX(盤の接地箱) を生成する。
     換気扇は接地端子(E)を持ち、盤の筐体接地箱へ落ちる(標準・手本裏取り: 5-29026 FAN-1:E→BOX /
@@ -1821,6 +1842,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_fan_earth(draw_paths))
     # 伝送系『増幅器』(AMP)の接地+電源母線。AMP機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_amp_wiring(draw_paths))
+    # インバータ/直流リアクトル(INV/DCR)の接地→BOX。INV/DCRを持つ盤のみ発火=他盤は空=回帰ゼロ。
+    wires.extend(_power_device_earth(draw_paths))
     # 一括警報母線(集合故障)の86X接点並列バス。母線(横並び86X≥5)のある盤のみ発火=回帰ゼロ。
     wires.extend(_collective_fault_bus(draw_paths))
     # 分岐遮断器の警報共通ALc→同回路ロックリレー86X:5(集合警報母線)。集合86X母線のある盤のみ発火=回帰ゼロ。
