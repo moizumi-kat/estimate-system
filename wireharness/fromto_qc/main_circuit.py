@@ -196,6 +196,53 @@ def _collective_fault_bus(draw_paths):
     return wires
 
 
+_EXP_TRIP_ALARM = True
+
+
+def _trip_alarm_to_lockout(draw_paths):
+    """集合警報盤で、各分岐遮断器の警報共通接点 MCCB/ELCB-c:ALc を、その回路のロックリレー
+    86X-c:5(一括警報レール=_collective_fault_bus の生成レール)へ接続する。
+    手本(5-12043裏取り)では各分岐遮断器の警報接点・ロックリレー86X接点・熱動トリップが1本の共通
+    警報母線に束ねられるが、トレーサ(build_sheet)は遮断器警報接点(ALc)とロックリレー接点を別ネットに
+    読むため、分岐ALc↔86X:5 の多数が netgap になる。手本どおり分岐ALc を同回路の 86X:5 へ接続して補う。
+    発火条件(◎誤答ゼロ・回帰ゼロ):
+      ・集合86X母線(同一y帯に86Xが≥5横並び)のある盤のみ(=5-12043型の集合警報盤。他盤は非発火)。
+      ・ロックリレー 86X-c が在る回路のみ(=その回路に警報スキームがある＝遮断器に警報接点ALcがある)。
+    追加のみ=ネット併合=recall単調非減少。分岐ALc は 86X:5 レールへ併合され手本の共通母線と一致する。"""
+    if not _EXP_TRIP_ALARM:
+        return []
+    import collections as _c
+    x86 = set()                         # ロックリレー86Xの回路番号(全図面横断)
+    brk = {}                            # 回路番号 → 分岐遮断器sym(MCCB/ELCB)
+    band = _c.defaultdict(set)          # (ファイル,y帯) → 86X回路集合(集合母線判定)
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            dev = a.get('DEVICE', '').upper(); d1 = str(a.get('DEVICE1', '')).strip()
+            if dev == '86X' and re.fullmatch(r'\d+', d1):
+                x86.add(d1)
+                try:
+                    band[(id(doc), round(ins.dxf.insert.y / 60.0))].add(d1)
+                except Exception:
+                    pass
+            elif dev in ('MCCB', 'ELCB') and re.fullmatch(r'\d{3}', d1):
+                brk.setdefault(d1, f'{dev}-{d1}')   # 分岐(3桁)遮断器
+    if not any(len(s) >= 5 for s in band.values()):   # 集合母線が無い盤=非発火(回帰ゼロ)
+        return []
+    wires = []
+    for c in sorted(x86):
+        if c in brk:
+            wires.append({'from': f'{brk[c]}:ALc', 'to': f'86X-{c}:5',
+                          'circuit': '', 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 def _control_power_input(draw_paths):
     """制御電源 CP-WL<群> の引込入力 TB-<群>:<群>R/S → CP-WL<群>:1/3 を生成する。
     CP-WL=制御電源ブレーカ(DEVICE=CP, DEVICE1='WL<群>', PARTS=CP)。出力(CP-WL:2/4→WL警報灯)は
@@ -1735,6 +1782,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_fan_earth(draw_paths))
     # 一括警報母線(集合故障)の86X接点並列バス。母線(横並び86X≥5)のある盤のみ発火=回帰ゼロ。
     wires.extend(_collective_fault_bus(draw_paths))
+    # 分岐遮断器の警報共通ALc→同回路ロックリレー86X:5(集合警報母線)。集合86X母線のある盤のみ発火=回帰ゼロ。
+    wires.extend(_trip_alarm_to_lockout(draw_paths))
     # SPD免雷分離器の接地尾線→SPD用…ETバー。該当盤のみ発火=回帰ゼロ。
     wires.extend(_spd_sep_earth(draw_paths))
     # 引込TB→SPD免雷分離器(入力相)。LT-TS型の分離器＋相端子付き引込TBが揃う盤のみ発火=回帰ゼロ。
