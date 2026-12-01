@@ -116,20 +116,32 @@ def _detect_raw(gray, tset=None):
 
 
 def _color_glyph(out_img, gray, x1, y1, x2, y2, color):
-    """記号枠内の黒画素だけを着色。貫通配線(縦)・母線(横)の長い直線は除外。"""
+    """記号(四角い箱の枠＋中身)を着色。**箱の外から入る貫通配線だけ**を除去し、箱の辺(枠線)は残す。
+    判定: 縦配線=上下マージン(箱の外)にinkがある列、横配線=左右マージンにinkがある行、の長い直線に限る。
+    箱の辺はマージンに達しない(箱の内側)ので配線と誤判定されず着色される。"""
     import cv2, numpy as np
     m = 7
     yy1 = max(0, y1 - m); xx1 = max(0, x1 - m)
     yy2 = min(gray.shape[0], y2 + m); xx2 = min(gray.shape[1], x2 + m)
     roi = gray[yy1:yy2, xx1:xx2]
     ink = (roi < 150).astype('uint8') * 255
+    H, W = ink.shape
     bh = y2 - y1; bw = x2 - x1
-    vk = cv2.getStructuringElement(cv2.MORPH_RECT, (1, int(bh * 0.95) + m))
+    mt = max(1, min(m, H // 2)); mw = max(1, min(m, W // 2))
+    # 長い直線(縦/横)を検出(箱の辺も配線もここでは拾う)
+    vk = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(6, int(bh * 0.55))))
     vl = cv2.morphologyEx(ink, cv2.MORPH_OPEN, vk)
-    hk = cv2.getStructuringElement(cv2.MORPH_RECT, (int(bw * 0.95) + m, 1))
+    hk = cv2.getStructuringElement(cv2.MORPH_RECT, (max(6, int(bw * 0.55)), 1))
     hl = cv2.morphologyEx(ink, cv2.MORPH_OPEN, hk)
-    sym = cv2.subtract(ink, cv2.bitwise_or(vl, hl))
-    inner = np.zeros_like(sym); inner[m:m + bh, m:m + bw] = 255
+    # 貫通母線(箱を突き抜ける線=上下両方 or 左右両方のマージンにinkがある)だけ除去。
+    # 片側だけ(リード線)や箱の辺(マージンに達しない)は残す→四角い箱は全辺着色される。
+    wire_cols = ink[0:mt, :].any(axis=0) & ink[H - mt:H, :].any(axis=0)
+    wire_rows = ink[:, 0:mw].any(axis=1) & ink[:, W - mw:W].any(axis=1)
+    vmask = np.zeros_like(ink); vmask[:, wire_cols] = 255
+    hmask = np.zeros_like(ink); hmask[wire_rows, :] = 255
+    wires = cv2.bitwise_or(cv2.bitwise_and(vl, vmask), cv2.bitwise_and(hl, hmask))
+    sym = cv2.subtract(ink, wires)
+    inner = np.zeros_like(sym); inner[m:m + bh, m:m + bw] = 255   # 隣接記号を塗らない(箱の辺は内側なので含む)
     sym = cv2.bitwise_and(sym, inner)
     sym = cv2.dilate(sym, np.ones((2, 2), 'uint8'))
     out_img[yy1:yy2, xx1:xx2][sym > 0] = color
