@@ -115,10 +115,12 @@ def _detect_raw(gray, tset=None):
     return out
 
 
-def _color_glyph(out_img, gray, x1, y1, x2, y2, color):
-    """記号(四角い箱の枠＋中身)を着色。**箱の外から入る貫通配線だけ**を除去し、箱の辺(枠線)は残す。
-    判定: 縦配線=上下マージン(箱の外)にinkがある列、横配線=左右マージンにinkがある行、の長い直線に限る。
-    箱の辺はマージンに達しない(箱の内側)ので配線と誤判定されず着色される。"""
+def _color_glyph(out_img, gray, x1, y1, x2, y2, color, shape='box'):
+    """記号を着色。shape で記号の形に応じて配線の扱いを変える(古川電気の基本記号形状に合わせる)。
+      shape='box'  … 四角い箱(VCB/VT/VCT/SC/SR/LBS/VMC/OCR 等)。箱の辺は残し、箱を貫通する母線だけ除去。
+      shape='circle'… 丸記号(TR二重丸/ZCT/CT/計器 等)。丸には長い直線が無いので、長い縦横直線=配線とみなし
+                       **全除去**し、曲線のリング(丸)だけを着色する。→ 二重丸が重ならないTRでも母線を赤く塗らない。
+    判定の基礎(box): 縦配線=上下マージンにinkがある列、横配線=左右マージンにinkがある行の長い直線に限る。"""
     import cv2, numpy as np
     m = 7
     yy1 = max(0, y1 - m); xx1 = max(0, x1 - m)
@@ -129,10 +131,20 @@ def _color_glyph(out_img, gray, x1, y1, x2, y2, color):
     bh = y2 - y1; bw = x2 - x1
     mt = max(1, min(m, H // 2)); mw = max(1, min(m, W // 2))
     # 長い直線(縦/横)を検出(箱の辺も配線もここでは拾う)
-    vk = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(6, int(bh * 0.55))))
+    vk = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(6, int(bh * 0.5))))
     vl = cv2.morphologyEx(ink, cv2.MORPH_OPEN, vk)
-    hk = cv2.getStructuringElement(cv2.MORPH_RECT, (max(6, int(bw * 0.55)), 1))
+    hk = cv2.getStructuringElement(cv2.MORPH_RECT, (max(6, int(bw * 0.5)), 1))
     hl = cv2.morphologyEx(ink, cv2.MORPH_OPEN, hk)
+    if shape == 'circle':
+        # 丸記号には長い直線が無い → 検出した縦横の長い直線は全て配線(母線/リード)として除去。
+        # 残る曲線=リング(丸)だけを着色する。中心核が配線で消えても丸は残るので矩形内を採用。
+        wires = cv2.bitwise_or(vl, hl)
+        sym = cv2.subtract(ink, wires)
+        mask = np.zeros_like(sym)
+        mask[m:m + bh, m:m + bw] = sym[m:m + bh, m:m + bw]
+        mask = cv2.dilate(mask, np.ones((2, 2), 'uint8'))
+        out_img[yy1:yy2, xx1:xx2][mask > 0] = color
+        return
     # 貫通母線(箱を突き抜ける線=上下両方 or 左右両方のマージンにinkがある)だけ除去。
     # 片側だけ(リード線)や箱の辺(マージンに達しない)は残す→四角い箱は全辺着色される。
     wire_cols = ink[0:mt, :].any(axis=0) & ink[H - mt:H, :].any(axis=0)
@@ -153,6 +165,16 @@ def _color_glyph(out_img, gray, x1, y1, x2, y2, color):
         mask = np.zeros_like(sym); mask[m:m + bh, m:m + bw] = sym[m:m + bh, m:m + bw]
     mask = cv2.dilate(mask, np.ones((2, 2), 'uint8'))
     out_img[yy1:yy2, xx1:xx2][mask > 0] = color
+
+
+_CIRCLE_DEVS = {'TR', 'OP_TR', 'OPTR', 'ZCT', 'CT', 'METER_V', 'METER_A', 'METER'}
+
+
+def _dev_shape(dev, cfg_dev=None):
+    """機器記号の形(circle/box)。config で shape 指定があれば優先、無ければ機種名で推定。"""
+    if cfg_dev and cfg_dev.get('shape'):
+        return cfg_dev['shape']
+    return 'circle' if str(dev).upper() in _CIRCLE_DEVS else 'box'
 
 
 def detect(png_bytes, tset=None):
@@ -193,11 +215,12 @@ def colorize(png_bytes, tset=None):
             return None, {}
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         out = img.copy()
-        c = _load(tset); tpls = c['tpls']
+        c = _load(tset); tpls = c['tpls']; cfgdevs = c['cfg'].get('devices', {})
         counts = {}
         for d in _detect_raw(gray, tset):
             t = tpls[d['dev']]; b = d['box']
-            _color_glyph(out, gray, b[0], b[1], b[2], b[3], t['color'])
+            shp = _dev_shape(d['dev'], cfgdevs.get(d['dev']))
+            _color_glyph(out, gray, b[0], b[1], b[2], b[3], t['color'], shp)
             counts[t['name']] = counts.get(t['name'], 0) + 1
         ok, buf = cv2.imencode('.png', out)
         if not ok:
