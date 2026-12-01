@@ -1855,6 +1855,13 @@ def select_one(name, panel='', prev_is_main=False, volt='', symbol='', kw='', gr
         return R('44091','○','操作電源装置')
     if 'パルス検出器' in _nn0 and '42212' in byCode:
         return R('42212','○','パルス検出器')
+    # VCT/WHM の「(SP)=スペース(予備枠)」変種(複数事務所の手本で一意): VCT→44301 / WHM→44311。
+    #   (SP)明記が無い通常VCT/WHMは従来どおり=この分岐は(SP)/スペース明記時のみ発火=回帰ゼロ。
+    if re.search(r'\(sp\)|スペース', _nn0, re.I):
+        if re.search(r'(?<![a-z])vct(?![a-z])', _nn0, re.I) and '44301' in byCode:
+            return R('44301','○','VCT(スペース)')
+        if re.search(r'(?<![a-z])whm(?![a-z])', _nn0, re.I) and '44311' in byCode:
+            return R('44311','○','WHM(スペース)')
     # 社内プロのフィードバック由来の直引き(計器盤/DA/27R/UV/EL/接地端子/TM/監視盤/VMC万能ヒューズ)
     _pm=_pro_map(name)
     if _pm:
