@@ -342,6 +342,15 @@ Claude(1回目) ∩ Gemini 2.5 Pro(2回目)
   - 【2026-12 着色の「箱の辺」修正(茂泉様指摘「四角の箱は全て着色・配線と箱の辺を取り違えない」)】`_color_glyph`が長い直線を一律に配線として除去し**箱の枠(辺)まで消していた**→修正: **上下両方(or左右両方)のマージンにinkがある=箱を突き抜ける母線だけ**を除去し、マージンに達しない箱の辺は残す。これで四角い箱(VCB/VT/SR/SC/ELR/計器/RELAY等)は全辺着色、貫通母線は黒のまま。**さらにテンプレ枠が実箱よりわずかに狭く右辺等がはみ出す場合に備え、矩形マスクをやめ「箱の中心核に連結したinkを連結成分(connectedComponents)で着色」に変更**＝枠のはみ出しも追従、連結しない隣接記号/配線は塗らない。着色処理のみ=選定/抽出不変=回帰ゼロ。
   - **【3状態の配色を復元(茂泉様が好むPoC版)】** 機器を選ぶと図面マーカー(blob/pin)＋リストの機器名/番号が**黒→赤**(選択)、確認チェックで**青**(確認済み・青が最優先)。**全部青＝漏れなく「✅確認完了 N/N」**を進捗に表示。実装: CSS `.blob/.pin` の `.sel`=赤・`.on`=青・`.on.sel`=青(青優先)、`_dwgNameStyle(seq)`でリスト行(名称/番号/背景)を3状態着色、`_dwgUpdProg`で全確認時に完了表示、`_dwgClearPins`はページ切替で選択(`_dwgCur`)を保持。旧の黄/緑グロー・打消し線は廃止。
 
+### 10-5. 対象部品だけ着色＋HV記号テンプレの精度/網羅向上(2026-12／茂泉様方針「HVはテンプレ・2次盤は表形式で不要・テンプレはVisionのサポート」)
+図面の描き方の裏取り(方針1-1)で**役割分担を確定**：**受変電(HV)=機器が箱/二重丸の図記号→テンプレート化可**／**2次盤(分電盤・制御盤)=分岐が「表の1行＝テキスト」で図記号なし→テンプレ化不可(Visionの表読取が担当)**。∴記号テンプレは**全部品網羅でなくHV記号のサポート**。抽出の中心は二重Vision(§4.5)。
+- **① 対象部品だけ着色(`/api/symmark`＋ビューア・index.html)**：`/api/symmark` は記号検出(OpenCV・**APIキー不要**)で各記号の%座標・種別・色を返す(既存`/api/symcolor`=全記号焼込PNGと別。座標だけ返し選択連動可能に)。ビューアに「🎯記号を重ねる(対象だけ着色)」=記号枠を淡色オーバーレイし、**選択部品の種別(`_dwgCanon`)に一致する記号だけ.hotで強調**・他は淡色。双方向。抽出/選定不変=回帰ゼロ・advisory。
+- **② 小円の過検出をHoughCircles後段検証で棄却(`symbol_detect._circle_in_box`/`verify:circle`)**：小円記号(CT/ZCT/計器)はテンプレ低分散でTM_CCOEFF_NORMEDが文字/ハッチに高スコア乱発(過検出)。cfg `devices[dev].verify=='circle'` の機種だけNMS後に**box内に実際の円があるか**を検証し無い検出を棄却(fail-open)。**verify未指定は従来どおり=回帰ゼロ**(default/ohataのCT/ZCT/計器のみ付与)。実測: ohataの`CT x2`文字FPを棄却・本物のZCT/計器の円は保持・箱デバイス不変。※二重丸でも**丸が小さすぎる(〜8px)とHoughが検出不可**→その場合はverffを付けず通常th(例sougen受電VT ink17%はth0.78で1件)。
+- **③ 主要駆動機器(VCB/SC/SR/VT)の穴を手本裏取りで充填**：手本(部品コード出力)がある新8案件で「**HV盤に在る主要機器 vs セット保有**」の差分だけ切出し追加。**sekisui=VCB/VT・takashima=SC/SR・nerima=SC/SR・sougen=VT・kandanomori=SC/SR** を追加(各案件で手本台数と検出一致・既存不変=回帰ゼロ)。SC 8→11・SR 9→12・VT 9→11・VCB 9→10セット。
+  - **盤種で記号有無が変わる(重要)**：**ginza2(nikken)のSC/SRは「低圧コンデンサ盤」(53系・表形式)＝記号なし→テンプレ対象外**(Vision読取)。手本の機器名だけで穴を数えると誤る→**HV盤に限定**して穴を取る(低圧/MCCB盤は除外)。
+  - **小縮尺の限界(正直)**：**kandanomoriのVCB/VTは小縮尺でink<2.5%(空白箱)→過検出(280件/4件)=テンプレ化不可**(既知の取りこぼし・Vision読取)。SR/SCはink健全で追加可。∴**ink%/std監査**(ink<2.5%・std<24は過検出源)は切出し後の必須チェック。箱記号でもink不足なら不採用。
+  - 残: 旧案件(funabiki/hachinohe/roppongi/kimura/nishishinjuku/omotesando/shiroyama/yuasa/toubu)の穴は手本がcases_groupedに無く未検証(toubuはHV記号が疎=TR1のみ本来・yuasa/roppongiはUGS内VCB取りこぼし既知)。本番で実案件を見て要否判断。
+
 ## 11. 複数人同時利用(2026-11／5人想定・t3.medium格上げ)
 - **格上げ**: 本番EC2 `mitsumori-server`(i-0506f4e7ee413a064・Elastic IP 18.178.195.90) を t3.micro→**t3.medium(4GB)**。停止保護(disableApiStop)ONのため一旦オフ→停止→タイプ変更→起動→保護ON。EBS保持でデータ/swap/systemd不変。
 - **データ分離は元々OK**: sid別(`_LAST_RESULT[sid]`/`_save_last`)。`_EXTRACT_CACHE`/`_BUNKI_INDEX`/`_LUG_MAP`は共有読み取りで混ざらない。ログインは共有パスAPP_PASSWORD(個人別は「いずれ」対応・見送り中)。
