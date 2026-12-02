@@ -16,6 +16,7 @@ from .geometry import DrawingModel, norm, gousen_norm, UNFILLED_DEVICE1, _mk_sym
 from . import terminal_db as _TDB
 
 TOL = 18
+_EXP_TB_ANNOT_TRACER = True
 CROSS_DOT = '_crossPoint1'
 
 
@@ -581,6 +582,64 @@ def _attach_vs_switch(m, nodes):
                 nd['members'].add((sym, term, bx, by))
 
 
+def _attach_tb_annot(m, nodes, segs, find, gousen_comps):
+    """シーケンス図の端子行き先注記『数字＋(TBn)』を、その位置に配線が届く号線の行き先TBとして
+    号線ノードに付ける(5-21071 MCDT1 の 13(TB2)/1(TB3) 等)。注記＝設計が明記した行き先＝推測ゼロ。
+    注記(数字)と(TBn)が縦に隣接する対を読み、中点の最寄り成分→その号線に TB-台:番号 を追加する。"""
+    comp2g = {}
+    for g, comps in gousen_comps.items():
+        for c in comps:
+            comp2g.setdefault(c, g)
+    texts = []
+    for e in m.msp:
+        if e.dxftype() not in ('TEXT', 'MTEXT'):
+            continue
+        try:
+            x, y = e.dxf.insert.x, e.dxf.insert.y
+        except Exception:
+            continue
+        t = (e.dxf.text if e.dxftype() == 'TEXT' else e.text).strip()
+        if t:
+            texts.append((x, y, t))
+    tbs = [(x, y, re.match(r'^\(TB(\w+)\)$', t).group(1)) for (x, y, t) in texts
+           if re.match(r'^\(TB\w+\)$', t)]
+    nums = [(x, y, t) for (x, y, t) in texts if re.fullmatch(r'\d+', t)]
+
+    def comp_near_g(p, tolv):
+        # 注記位置の最寄り『号線に紐づく成分』を返す(笱外形成分でなく配線成分を拾う)。
+        best, bd = None, tolv
+        for i, (a, b) in enumerate(segs):
+            cc = find(i)
+            if cc not in comp2g:
+                continue
+            d = _pt_seg(p, a, b)
+            if d < bd:
+                bd, best = d, cc
+        return best
+    for (tx, ty, dai) in tbs:
+        best = None
+        for (nx, ny, nt) in nums:
+            if abs(nx - tx) < 12 and abs(ny - ty) < 45:
+                dd = abs(ny - ty)
+                if best is None or dd < best[0]:
+                    best = (dd, nt, nx, ny)
+        if best is None:
+            continue
+        _, num, nx, ny = best
+        px, py = (tx + nx) / 2.0, (ty + ny) / 2.0
+        c = comp_near_g((px, py), TOL * 5)
+        if c is None:
+            continue
+        g = comp2g.get(c)
+        if g is None:
+            continue
+        nd = nodes.get(g)
+        if nd is None:
+            continue
+        nd['members'].add((f'TB-{dai}', num, round(px, 1), round(py, 1)))
+        nd['devices'].add(f'TB-{dai}')
+
+
 def trace_nodes(path, tol=TOL):
     """1シートを端子粒度で辿り、号線→ノード情報 を返す（§3.1 出力用）。
     戻り: {号線: {'kind': 'ctrl'|'main', 'members': set((機器, 端子名, x, y)),
@@ -622,6 +681,8 @@ def trace_nodes(path, tol=TOL):
         nodes[g] = {'kind': 'main', 'members': set(mem), 'devices': set(devs)}
     # 銘板/属性ブロック(端子座標なしの実機器: CP制御電源・DI/TOTリモートI/O 等)を
     # 規則で既存号線に付与（新規号線は作らない＝◎誤答ゼロ）。
+    if _EXP_TB_ANNOT_TRACER:
+        _attach_tb_annot(m, nodes, segs, find, _assign_gousen(m, segs, find))
     _attach_legend_devices(m, nodes)
     _attach_vs_switch(m, nodes)
     _attach_wl_lamp(m, nodes)
