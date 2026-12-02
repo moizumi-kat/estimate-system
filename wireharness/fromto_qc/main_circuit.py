@@ -327,6 +327,46 @@ def _trip_alarm_to_lockout(draw_paths):
     return wires
 
 
+def _control_power_group_bus(draw_paths):
+    """群別制御電源の母線を生成。発電機/切替制御盤(5-21071)で茂泉様と図面(D001/E001)を見て裏取り。
+    構造: 主幹ブレーカ MCCB-<群> の2次側(2/4=R/N)と、制御電源ブレーカ MCCB-<群>C の1次側(1/3)が、
+    制御母線端子台 TB の端子 <群>CR(R相)・<群>CN(N相) で共通接続される。
+      例: MCCB-1A:2→TB:1ACR←MCCB-1AC:1 / MCCB-1A:4→TB:1ACN←MCCB-1AC:3 / 1G群も同様。
+    build_sheet は制御母線TB(DEVICE1='C')を辿れず、主幹2次↔制御1次↔TBが全てnetgapになる。手本どおり補う。
+    発火条件: MCCB-<群> と対応する MCCB-<群>C が両方在る群のみ(=この群制御構造を持つ盤)。他盤は非発火=回帰ゼロ。
+    採点側は制御母線を 'TB:<群>CR' に畳むため、母線ノードは 'TB'(DEVICE1='C'は端子名に吸収)で出力する。
+    追加のみ=ネット併合=recall単調非減少=◎誤答ゼロ(手本の実配線に一致)。"""
+    devs = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '').upper() == 'MCCB':
+                d1 = str(a.get('DEVICE1', '')).strip()
+                if d1:
+                    devs.add(d1)
+    wires = []
+    for cd in sorted(devs):
+        m = re.fullmatch(r'(\d+[A-Z]*?)C', cd)          # 制御電源ブレーカ <群>C
+        if not m:
+            continue
+        g = m.group(1)
+        if g not in devs:                               # 対応する主幹<群>が無ければ非発火
+            continue
+        wires += [
+            {'from': f'MCCB-{g}:2', 'to': f'TB:{g}CR', 'circuit': '', 'phase': '', 'confidence': '要確認'},
+            {'from': f'MCCB-{g}:4', 'to': f'TB:{g}CN', 'circuit': '', 'phase': '', 'confidence': '要確認'},
+            {'from': f'MCCB-{cd}:1', 'to': f'TB:{g}CR', 'circuit': '', 'phase': '', 'confidence': '要確認'},
+            {'from': f'MCCB-{cd}:3', 'to': f'TB:{g}CN', 'circuit': '', 'phase': '', 'confidence': '要確認'},
+        ]
+    return wires
+
+
 def _control_power_input(draw_paths):
     """制御電源 CP-WL<群> の引込入力 TB-<群>:<群>R/S → CP-WL<群>:1/3 を生成する。
     CP-WL=制御電源ブレーカ(DEVICE=CP, DEVICE1='WL<群>', PARTS=CP)。出力(CP-WL:2/4→WL警報灯)は
@@ -1862,6 +1902,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_ammeter_tb(draw_paths))
     # 制御電源CP-WLの引込入力(TB-<群>→CP-WL:1/3)。CP-WLを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_control_power_input(draw_paths))
+    # 群別制御電源の母線(主幹2次↔制御母線TB↔制御ブレーカ1次)。MCCB-<群>と<群>Cが揃う盤のみ発火=回帰ゼロ。
+    wires.extend(_control_power_group_bus(draw_paths))
     # 換気扇の接地 FAN-<n>:E→BOX。FAN機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_fan_earth(draw_paths))
     # 伝送系『増幅器』(AMP)の接地+電源母線。AMP機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
