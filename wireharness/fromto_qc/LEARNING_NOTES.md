@@ -1983,3 +1983,18 @@ SPUサージ防護・1φ3W主幹MCCB-A/B・接地のBOX行き・中性線渡り�
 - 次の実装(B群): F101のMCDT端子抽出(DEVICE空でもDEVICE1='MCDT'を機器化)＋端子番号/(TBn)注記の
   読み取り→リレー→MCDT端子→TBの接続生成。A群の生成器と違い『シーケンス図の端子注記を読む』改修。
   接続は図面記載どおり=◎誤答ゼロで取り込める見込み。substantialなので次の集中タスク。
+
+## 0bc-79 B群実装の進捗: 行き先注記端子の抽出は動作／build_sheet伝播が残(2026-12-02)
+- 実装試作(geometry._tb_annot_terminals, _EXP_TB_ANNOT): F101の『数字＋(TBn)』テキスト注記対
+  (13+(TB2)/1+(TB3)等)を行き先端子 TB-<台>:<番号> として抽出→配線端点にスナップ。
+- 結果: **geometry層では動作**。DrawingModel.nets で DTAL-1:14↔TB-2:14 / DTX↔TB-3:2/4 等が
+  手本どおり連結されることを確認(12注記端子抽出・スナップ後に接続成立)。
+- しかし採点+0。真因: 採点の _produce_nets は build_sheet(harness_sheet)の【行(members)】から
+  ネットを作る。build_sheetは members を【号線(senban)】でグループ化するため、号線105にはDTAL-1:14
+  だけが入り、注記端子TB-2:14が同一行に入らない(号線に紐づかない)。geometryのネットが
+  build_sheetの号線グループへ伝播していない。
+- 次の一手: build_sheet/harness_sheet 側で、注記端子(TBANNOT)を、幾何ネットで繋がる相手の号線行へ
+  含める(または _produce_nets を幾何ネット併用にする)。これが入ればB群(DTAL/DTX→TB2/TB3)が通る。
+  27X1は端子名が'?'(未抽出)で別途端子名解決が要る。
+- 未完のため geometry 変更は revert(+0)。A群(+9・9216f0c)は確定済。B群は『注記抽出は済・build_sheet
+  伝播が残』が正確な現在地。
