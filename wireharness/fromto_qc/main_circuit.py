@@ -349,6 +349,43 @@ def _trip_alarm_to_lockout(draw_paths):
     return wires
 
 
+_EXP_GEN_GROUP_BUS = True
+
+
+def _generator_group_bus(draw_paths):
+    """発電機切替盤(5-21071)の『発電機群フィーダの電源側→群別中継バス』を生成する。
+    茂泉様確定: 接続の組合せ=回路グループ(設計由来)、端子番号=製造任意。2系フィーダ(2G2/2G3)の
+    電源側は2系中継TB2、1G群フィーダ(1G1/1G2)は1G母線。採点側は中継TBを系(<系>G)でキー化する
+    ため系間併合しない(fromto_score._grp_circ)。
+    <系>G<n> 遮断器(発電機切替盤のみ)の電源側(1/3/5)を 中継-TB<系> へ接続。番号は相(R/N/T)。
+    他盤は <系>G<n> が無く非発火=回帰ゼロ。追加のみ=ネット併合=recall単調非減少。"""
+    if not _EXP_GEN_GROUP_BUS:
+        return []
+    devs = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '').upper() == 'MCCB':
+                d1 = str(a.get('DEVICE1', '')).strip()
+                if re.fullmatch(r'\d+G\d+', d1):
+                    devs.add(d1)
+    wires = []
+    ph = {'1': 'R', '3': 'N', '5': 'T'}
+    for cd in sorted(devs):
+        m = re.fullmatch(r'(\d+)G(\d+)', cd)
+        kei = m.group(1)                        # 系(2G2→'2')
+        for t in ('1', '3', '5'):
+            wires.append({'from': f'MCCB-{cd}:{t}', 'to': f'中継-TB{kei}:{kei}{ph[t]}',
+                          'circuit': '', 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 def _control_power_group_bus(draw_paths):
     """群別制御電源の母線を生成。発電機/切替制御盤(5-21071)で茂泉様と図面(D001/E001)を見て裏取り。
     構造: 主幹ブレーカ MCCB-<群> の2次側(2/4=R/N)と、制御電源ブレーカ MCCB-<群>C の1次側(1/3)が、
@@ -1926,6 +1963,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_control_power_input(draw_paths))
     # 群別制御電源の母線(主幹2次↔制御母線TB↔制御ブレーカ1次)。MCCB-<群>と<群>Cが揃う盤のみ発火=回帰ゼロ。
     wires.extend(_control_power_group_bus(draw_paths))
+
+    wires.extend(_generator_group_bus(draw_paths))
     # 換気扇の接地 FAN-<n>:E→BOX。FAN機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_fan_earth(draw_paths))
     # 伝送系『増幅器』(AMP)の接地+電源母線。AMP機器を持つ盤のみ発火=他盤は空=回帰ゼロ。

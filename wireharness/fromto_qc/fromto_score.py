@@ -346,6 +346,15 @@ def _circ_num(sym):
     return m.group(1)[-3:] if m else ''
 
 
+def _grp_circ(sym):
+    """発電機群等『<系>G<n>』機器(2G2/1G1 等)の回路グループキー。例 '2G2'/'MCCB2G2'→'G2G'。
+    これらは3桁回路を持たず _circ_num が空のため、中継TB等の接続が総称('TB','')へ畳まれ系間で
+    誤併合する。系(<系>G)でキー化して系間を区別する(5-21071の発電機切替盤のみに存在＝他盤は
+    空＝従来どおり＝回帰ゼロ)。接頭'G'を付け通常3桁回路と衝突させない。"""
+    m = re.search(r'(\d+G)\d+', dn.strip_marks(str(sym or '')))
+    return ('G' + m.group(1)) if m else ''
+
+
 def _conn_edge(edge):
     """機能エッジ + 端子台の回路正規化。
     端子台(TB)の名前は『台番号』(TB-13 等)で、これは人が内部配置図で割り当てる工程(回路図から
@@ -800,13 +809,23 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
             sym, term = (str(endpoint).split(':', 1) + [''])[:2]
             if _nsym(sym, {}).upper().startswith('TB'):
                 return ''
-            return _circ_num(sym) or _circ_num(term)
+            return _circ_num(sym) or _grp_circ(sym) or _circ_num(term)
 
         def _mc_nodes(endpoint, other_circ=''):
             sym, term = (str(endpoint).split(':', 1) + [''])[:2]
             s = _nsym(sym, {})
             if s.upper().startswith('TB'):
-                out = {('TB', _circ_num(term) or _circ_num(sym))}
+                base = _circ_num(term) or _circ_num(sym)
+                if not base and other_circ and str(other_circ).startswith('G'):
+                    # 発電機群給電の中継TB: 系(<系>G)でキー化し総称('TB','')を出さない。
+                    # 総称を出すと系をまたぐ中継TBが ('TB','') で誤併合する(name_agnostic退行)。
+                    out = {('TB', other_circ)}
+                    m = re.match(r'TB-?(.+)$', s, re.I)
+                    dai = m.group(1) if m else ''
+                    if dai and not re.match(r'^仮', dai):
+                        out.add(('TBS:' + dai, ''))
+                    return out, None
+                out = {('TB', base)}
                 if _MC_TB_OTHERCIRC and other_circ:
                     # 相手端点の回路(給電先 遮断器等)ノードを追加。引込/母線給電 TB-<台>:<g>R→MCCB:1 では
                     # TB端子('1R')に回路が無く本番は総称('TB','')へ畳むが、採点は手本TBを相手回路で畳む
@@ -946,14 +965,14 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     def node_primary(ns, term, other_ns):
         # 母体(tot)判定用の正準ノード＝従来の回路畳み込み(母体を変えない＝退行ゼロ)。
         if ns.upper().startswith('TB'):
-            return ('TB', _circ_num(other_ns) or _circ_num(ns))
+            return ('TB', _circ_num(other_ns) or _grp_circ(other_ns) or _circ_num(ns))
         return (ns, _fold_term(ns, term))
 
     def node_cands(ns, term, other_ns):
         # present/hit 判定用の候補集合。TBは回路畳み込み＋設計台番号の両方を候補にし、
         # どちらかで結線していれば一致(加点のみ・従来の一致は保持＝退行ゼロ)。
         if ns.upper().startswith('TB'):
-            cands = {('TB', _circ_num(other_ns) or _circ_num(ns))}
+            cands = {('TB', _circ_num(other_ns) or _grp_circ(other_ns) or _circ_num(ns))}
             if _TB_EARTH_TERMCIRC:
                 tc = _circ_num(term)
                 if tc and tc != (_circ_num(other_ns) or _circ_num(ns)):
