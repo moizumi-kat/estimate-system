@@ -32,6 +32,7 @@ _FIX = {
     'near':  '線端が機器端子の直前で止まっています。端子まで接続してください（ほぼ接続）。候補: {cand}',
     'bus':   '単線母線/相です。この母線に繋がる機器を図面で確定してください。候補: {cand}',
     'watari':'同じ号線が複数箇所にあります。渡りで繋がる相手を図面で確定してください。候補: {cand}',
+    'orphan':'端子に番号は在りますが配線がありません。結線が必要なら図面に追記、予備なら予備と明記してください（要確認）。',
 }
 
 
@@ -62,10 +63,70 @@ def analyze_defects(seq_paths, skel_paths=None, seiban='', layout_path=None):
                 'candidates': [c['device'] for c in r.get('candidates', [])[:5]],
                 'label': r.get('label', {}),
             })
+    # 孤立端子(番号ありだが配線ゼロ)＝結線漏れの疑い(要確認)。宙ぶらりん線端(float/tb)とは別軸の
+    # 『端子起点』の不備。設計差し戻しに有用(新規盤でも手本なしで出せる・安全側=断定しない)。
+    orphans = _orphan_terminal_defects(seq_paths, skel_paths=skel_paths)
     return {'seiban': seiban, 'defects': defects, 'external': external,
+            'orphan_terminals': orphans,
             'auto_confirmed': fd['summary'].get('自動確定', 0),
             'summary': {'不備件数': len(defects), '外部・予備(不備でない)': external,
+                        '孤立端子(要確認)': len(orphans),
                         '自動確定号線': fd['summary'].get('自動確定', 0)}}
+
+
+def _orphan_terminal_defects(seq_paths, skel_paths=None):
+    """『番号が付いているのに配線がゼロ(孤立)』の機器端子を『結線漏れの疑い(要確認)』として挙げる。
+    設計者が端子番号を振ったのに線を描いていない＝結線漏れ/記入漏れの疑い。断定せず要確認で報告
+    (予備端子の場合もあるため)。安全側のため以下は対象外:
+      ・無名('?'/空)端子＝図面に番号が無いだけで多数(ノイズ)。
+      ・端子台(TB*)自身＝行き先なので孤立が普通。
+      ・いずれかのシートで結線済の (機器,端子)＝シート間参照で繋がっている。
+    各 (機器:端子) は1回だけ報告する。"""
+    from .geometry import DrawingModel
+    skel_paths = skel_paths or []
+    files = [('制御', p) for p in seq_paths] + [('主回路', p) for p in skel_paths]
+    connected = set()           # 多端子ネットに居た (機器, 端子名)
+    allterms = []               # (sheet, 機器, 端子名, x, y, is_connected)
+    for idx, (grp, p) in enumerate(files):
+        try:
+            m = DrawingModel(p)
+        except Exception:
+            continue
+        multi = set()
+        for net in m.nets:
+            ts = net.get('terminals', [])
+            if len(ts) >= 2:
+                for t in ts:
+                    multi.add(id(t))
+        for t in m.terminals:
+            dev = (t.device or '')
+            nm = (t.name or '').strip()
+            ism = id(t) in multi
+            if ism:
+                connected.add((dev, nm))
+            allterms.append((f"{grp}{idx + 1}", dev, nm, t.x, t.y, ism))
+    out = []
+    seen = set()
+    for sheet, dev, nm, x, y, ism in allterms:
+        if ism or nm in ('', '?'):
+            continue
+        if not dev or dev.upper().startswith('TB'):
+            continue
+        if (dev, nm) in connected:            # 他シートで結線済=孤立でない
+            continue
+        key = (dev, nm)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({
+            'sheet': sheet, 'gousen': '', 'cat': 'orphan',
+            'reason': f'{dev}:{nm} に番号は在りますが配線がありません（結線漏れの疑い）。',
+            'fix': f'{dev} の端子 {nm} に結線が描かれていません。結線が必要なら図面に追記、'
+                   f'予備なら予備と明記してください（要確認）。',
+            'candidates': [], 'label': {'x': round(x, 1), 'y': round(y, 1)},
+            'device': f'{dev}:{nm}',
+        })
+    return out
 
 
 def terminal_number_defects(seq_paths, skel_paths=None, seiban=''):
