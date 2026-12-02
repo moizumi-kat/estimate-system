@@ -250,6 +250,43 @@ def best_set(png_bytes, hi_th=0.85):
         return 'default'
 
 
+def quick_set(png_bytes, scales=(0.9, 1.0, 1.1)):
+    """best_set の高速版: 各セットの代表テンプレ(TR優先・無ければ最初の1種)だけを数スケール照合し、
+    最も高いスコアのセット名とスコアを返す。多ページ走査で「どのページが受変電単線図か/どのセットか」を
+    安く当てるために使う(全機種を回す best_set/detect は重いため)。戻り: (set名, best_score)。"""
+    if not available():
+        return 'default', 0.0
+    try:
+        import cv2, numpy as np
+        arr = np.frombuffer(png_bytes, np.uint8)
+        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if img is None:
+            return 'default', 0.0
+        g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY); H, W = g.shape
+        best = ('default', 0.0)
+        for s in list_sets():
+            tset = None if s == 'default' else s
+            try:
+                c = _load(tset)
+            except Exception:
+                continue
+            tpls = c['tpls']
+            rep = tpls.get('TR') or (next(iter(tpls.values())) if tpls else None)
+            if not rep:
+                continue
+            tg = rep['g']; sc = 0.0
+            for scale in scales:
+                tt = cv2.resize(tg, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+                if tt.shape[0] >= H or tt.shape[1] >= W:
+                    continue
+                sc = max(sc, float(cv2.matchTemplate(g, tt, cv2.TM_CCOEFF_NORMED).max()))
+            if sc > best[1]:
+                best = (s, sc)
+        return best
+    except Exception:
+        return 'default', 0.0
+
+
 def auto_colorize(png_bytes):
     """最適セットを自動選択して着色する。戻り値: (png or None, counts, set名)。advisory。"""
     s = best_set(png_bytes)

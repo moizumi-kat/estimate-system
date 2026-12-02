@@ -4758,20 +4758,19 @@ def _dev_canon(nm):
     if ('変圧器' in j or 'トランス' in j or re.search(r'(?<![A-Z])TR(?![A-Z])',s)) and '計器用' not in j: return 'TR'
     return None
 
-def _sym_counts_page(png):
-    """1ページを記号検出し、正準種別ごとの件数と採用セット名を返す。"""
+def _sym_counts_page(png, setname):
+    """指定セットで1ページを全機種検出し、正準種別ごとの件数を返す。"""
     import symbol_detect as _sd
     try:
-        setname=_sd.best_set(png)
-        tset=None if setname=='default' else setname
+        tset=None if (not setname or setname=='default') else setname
         det=_sd.detect(png, tset)
     except Exception:
-        return {}, 'default', 0
+        return {}, 0
     cnt={}
     for d in det:
         t=_dev_canon(d.get('dev') or d.get('name'))
         if t: cnt[t]=cnt.get(t,0)+1
-    return cnt, setname, len(det)
+    return cnt, len(det)
 
 def _ext_counts(panels):
     """抽出/選定結果の各行名から正準種別ごとの件数。負荷明細・セット内包は数えない(素の機器名のみ)。
@@ -4821,17 +4820,26 @@ def api_symcheck():
         except Exception: panels=None
     if panels is None:
         sid=session.get('sid'); panels=_LAST_RESULT.get(sid) or _load_last(sid) or []
-    # 全ページを検出し、受変電単線図ページ(高信頼検出が最多のページ)の種別件数を採用。
+    import symbol_detect as _sd
+    # 多ページは重いので、まず quick_set(代表テンプレ1種・高速)で「受変電単線図らしいページ」と
+    # 合うセットを安く当て、最良ページだけ全機種 detect する(本番タイムアウト回避)。
     try: npages=_page_count(fn, data)
     except Exception: npages=1
-    best_pg=-1; best_hi=-1; best_cnt={}; best_set=''; per_page=[]
-    for i in range(min(max(npages,1), 12)):
+    # ページ指定があればそのページのみ(ビューアで見ているページ等)
+    pg_param=request.form.get('page')
+    pages=[int(pg_param)] if (pg_param not in (None,'') and str(pg_param).lstrip('-').isdigit()) else list(range(min(max(npages,1),6)))
+    best_pg=-1; best_score=-1; best_set=''; per_page=[]
+    for i in pages:
         png=_page_png(fn, data, i, zoom=2)
         if png is None: continue
-        cnt,setname,total=_sym_counts_page(png)
-        hi=sum(v for v in cnt.values())
-        per_page.append({'page':i,'set':setname,'detected':total,'by':cnt})
-        if hi>best_hi: best_hi=hi; best_pg=i; best_cnt=cnt; best_set=setname
+        try: sname,score=_sd.quick_set(png)
+        except Exception: sname,score='default',0.0
+        per_page.append({'page':i,'set':sname,'score':round(score,3)})
+        if score>best_score: best_score=score; best_pg=i; best_set=sname
+    best_cnt={}
+    if best_pg>=0:
+        png=_page_png(fn, data, best_pg, zoom=2)
+        best_cnt,_=_sym_counts_page(png, best_set)
     extc,setfired=_ext_counts(panels)
     rows=[]; gaps=[]
     for t in _SYM_GAP_TYPES:
