@@ -181,6 +181,28 @@ def _power_device_earth(draw_paths):
             for d, n in sorted(devs)]
 
 
+def _mcdt_earth(draw_paths):
+    """MC-DT(電動機制御・直入ユニット MCDT-<n>)の接地 MCDT-<n>:E→BOX を生成する。
+    MCDT は盤内ユニットで筐体接地箱へ落ちる(標準・手本裏取り: 5-21071 MCDT-1:E→BOX, MCDT-2:E→BOX)。
+    図面INSERT(DEVICE='MCDT', DEVICE1=番号)で検出。build_sheet は E端子を拾えず接地が欠落するため補う。
+    MCDT のある盤のみ発火=他盤は空=回帰ゼロ。追加のみ=ネット併合=recall単調非減少=◎誤答ゼロ。
+    接地辺の棚卸し(手本全13製番)で、接地を要する機器型のうち本番未対応は MCDT のみと確認済。"""
+    devs = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '').upper() == 'MCDT' and re.fullmatch(r'\d+', str(a.get('DEVICE1', ''))):
+                devs.add(str(a['DEVICE1']))
+    return [{'from': f'MCDT-{n}:E', 'to': 'BOX:', 'circuit': '', 'phase': 'E', 'confidence': '要確認'}
+            for n in sorted(devs, key=lambda s: int(s))]
+
+
 def _transmit_unit_earth(draw_paths):
     """伝送ﾕﾆｯﾄ(DEVICE=CPU, PARTS='伝送ﾕﾆｯﾄ')の接地→BOX を生成する。手本裏取り(4-29033/5-26012:
     伝送ﾕﾆｯﾄ:E→BOX)。伝送ﾕﾆｯﾄは外形/配置図(G/H)に在り build_sheet 未トレースで接地が欠落。
@@ -1910,6 +1932,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_amp_wiring(draw_paths))
     # インバータ/直流リアクトル(INV/DCR)の接地→BOX。INV/DCRを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_power_device_earth(draw_paths))
+
+    wires.extend(_mcdt_earth(draw_paths))
     # 伝送ﾕﾆｯﾄ(CPU)の接地→BOX。伝送ﾕﾆｯﾄを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_transmit_unit_earth(draw_paths))
     # 一括警報母線(集合故障)の86X接点並列バス。母線(横並び86X≥5)のある盤のみ発火=回帰ゼロ。
