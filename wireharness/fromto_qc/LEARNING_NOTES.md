@@ -1998,3 +1998,16 @@ SPUサージ防護・1φ3W主幹MCCB-A/B・接地のBOX行き・中性線渡り�
   27X1は端子名が'?'(未抽出)で別途端子名解決が要る。
 - 未完のため geometry 変更は revert(+0)。A群(+9・9216f0c)は確定済。B群は『注記抽出は済・build_sheet
   伝播が残』が正確な現在地。
+
+## 0bc-80 B群の深掘り: 真の壁は tracer._build_components の成分割付(2026-12-02)
+- build_sheetは DrawingModel.nets でなく **tracer.trace_nodes→_build_components** で号線ノードを作る
+  (別経路)。_build_components は path から新規 DrawingModel を作り m.terminals を comp_near(tol*2.5)で
+  最寄り成分へ割付。
+- 検証: 注記端子(TBANNOT)を m.terminals に足しても trace_nodes の号線105には DTAL-1:14 のみ＝
+  **注記端子がどの成分にも割り付かない**(comp_near が None)。= 注記端子の位置が号線トレーサの成分
+  セグメントと整合しない(注記テキストx=1360 と配線x=1350 のズレ＋MCDT箱領域のセグメント/レイヤ差)。
+- ∴ B群完遂には tracer 側(_build_components の成分割付、またはトレーサが『数字+(TBn)』注記を
+  号線端として取り込む)の改修が要る。DrawingModel._build_nets では繋がるが build_sheet 経路の
+  成分トレーサは別物。27X1等の'?'端子名解決も残る。
+- 現在地(正確): B群=「注記抽出のロジックは確立／採点到達は tracer._build_components への組込みが必要」。
+  多層・要慎重A/Bのため次セッションの集中タスク。A群(+9)は確定。
