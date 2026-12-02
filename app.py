@@ -4730,6 +4730,120 @@ def api_symcolor():
     except Exception as e:
         return jsonify(ok=False, reason='error', msg=str(e)[:120])
 
+# ===== (B) 記号検出 × 抽出 のクロスチェック =====
+# 目的: 本番の二重Vision抽出が「全機器を拾えているか」を記号検出で裏取りし、
+#       記号検出>抽出 の機器種別を「取りこぼし候補」として人に提示する(全機器抽出の担保)。
+# advisory: 抽出・選定エンジンは一切呼ばず不変(回帰ゼロ)。記号検出(OpenCV)が無い本番では ok=False。
+# 機器名→正準種別。記号検出の和名('変圧器'等)と抽出の機器名を同じ土俵で数える。
+_SYM_GAP_TYPES=['TR','VCB','LBS','SC','SR','VMC','VCS','VCT','VT','RELAY']  # 箱/二重丸=検出が堅実な種別のみ取りこぼし判定に使う
+_SYM_TYPE_JP={'TR':'変圧器','VCB':'真空遮断器','LBS':'高圧負荷開閉器','SC':'進相コンデンサ','SR':'直列リアクトル',
+ 'VMC':'真空電磁接触器','VCS':'真空コンデンサ開閉器','VCT':'計器用変成器','VT':'計器用変圧器','RELAY':'継電器',
+ 'DS':'断路器','CT':'変流器','ZCT':'零相変流器','METER':'計器','CH':'ケーブルヘッド'}
+def _dev_canon(nm):
+    """機器名(記号和名 or 抽出名)を正準種別キーへ。判別不能はNone。VT/VCT/VCS等は変圧器より先に判定。"""
+    s=unicodedata.normalize('NFKC',str(nm or '')).upper()
+    j=str(nm or '')
+    if '計器用変成器' in j or re.search(r'(?<![A-Z])VCT(?![A-Z])',s): return 'VCT'
+    if '計器用変圧器' in j or re.search(r'(?<![A-Z])VT(?![A-Z])',s): return 'VT'
+    if '真空コンデンサ' in j or re.search(r'(?<![A-Z])VCS(?![A-Z])',s): return 'VCS'
+    if '電磁接触器' in j or re.search(r'(?<![A-Z])VMC(?![A-Z])',s): return 'VMC'
+    if '真空遮断器' in j or re.search(r'(?<![A-Z])VCB(?![A-Z])',s): return 'VCB'
+    if '負荷開閉器' in j or re.search(r'(?<![A-Z])LBS(?![A-Z])',s): return 'LBS'
+    if '零相変流器' in j or re.search(r'(?<![A-Z])ZCT(?![A-Z])',s): return 'ZCT'
+    if '進相コンデンサ' in j or re.search(r'(?<![A-Z])SC(?![A-Z])',s): return 'SC'
+    if 'リアクトル' in j or re.search(r'(?<![A-Z])SR(?![A-Z])',s): return 'SR'
+    if '断路器' in j or re.search(r'(?<![A-Z])DS(?![A-Z])',s): return 'DS'
+    if ('変流器' in j or re.search(r'(?<![A-Z])CT(?![A-Z])',s)) and '零相' not in j: return 'CT'
+    if ('継電器' in j) or re.search(r'(?<![A-Z])(OCR|DGR|OVGR|UVR|RPR)(?![A-Z])',s): return 'RELAY'
+    if ('変圧器' in j or 'トランス' in j or re.search(r'(?<![A-Z])TR(?![A-Z])',s)) and '計器用' not in j: return 'TR'
+    return None
+
+def _sym_counts_page(png):
+    """1ページを記号検出し、正準種別ごとの件数と採用セット名を返す。"""
+    import symbol_detect as _sd
+    try:
+        setname=_sd.best_set(png)
+        tset=None if setname=='default' else setname
+        det=_sd.detect(png, tset)
+    except Exception:
+        return {}, 'default', 0
+    cnt={}
+    for d in det:
+        t=_dev_canon(d.get('dev') or d.get('name'))
+        if t: cnt[t]=cnt.get(t,0)+1
+    return cnt, setname, len(det)
+
+def _ext_counts(panels):
+    """抽出/選定結果の各行名から正準種別ごとの件数。負荷明細・セット内包は数えない(素の機器名のみ)。
+    セット行(is_setcode)はセット内包機器が個別名で出ないため、ここではセット発火=その種別を1以上と見なす補正はしない
+    (記号>抽出 の差分=人が図面で確認する取りこぼし候補。セット起因の見かけ差は注記で区別)。"""
+    cnt={}; setfired=set()
+    for p in (panels or []):
+        for r in (p.get('rows') or []):
+            if r.get('load_detail'): continue
+            nm=r.get('raw') or r.get('display') or r.get('name') or ''
+            if r.get('is_setcode'):
+                # セット行: 種別は内包され個別名が出ない。セット名から主種別を推定し「抽出済」側に加点。
+                for t in _set_implied_types(str(r.get('code') or ''), nm):
+                    setfired.add(t); cnt[t]=cnt.get(t,0)+1
+                continue
+            t=_dev_canon(nm)
+            if t: cnt[t]=cnt.get(t,0)+1
+    return cnt, setfired
+
+def _set_implied_types(code, nm):
+    """セットコード/名から内包される主HV機器の種別を推定(クロスチェックの抽出側加点用・近似)。"""
+    c=str(code or ''); out=set()
+    if c.startswith('17'): out.add('TR')                 # 低圧TRセット=TR内包
+    if c.startswith('11') or c.startswith('16'): out.add('VCB')  # 受電/段積=VCB内包
+    if c in ('16026','16065','16066') or 'コンデンサ' in nm: out|={'VCS','SC','SR'}
+    if '変圧器' in nm or 'トランス' in nm: out.add('TR')
+    return out
+
+@app.route('/api/symcheck', methods=['POST'])
+@login_required
+def api_symcheck():
+    """記号検出で拾えたHV機器 ⇄ 抽出された機器 を種別ごとに突合し、取りこぼし候補を返す(advisory)。
+    body: panels(抽出/選定結果) を JSON で受ける。図面は _src_or_stored。選定/抽出は一切呼ばない=回帰ゼロ。"""
+    try:
+        import symbol_detect as _sd
+    except Exception:
+        return jsonify(ok=False, reason='module', msg='記号認識モジュールが読み込めません')
+    if not _sd.available():
+        return jsonify(ok=False, reason='no_cv2', msg='記号認識にはサーバにOpenCV(opencv-python-headless)が必要です')
+    fn,data=_src_or_stored()
+    if data is None: return jsonify(ok=False, reason='no_file', msg='図面がありません')
+    # panels はフォーム(JSON文字列)で受けるか、無ければサーバ保存の直近選定結果から読む(複数ワーカー対応)。
+    panels=None
+    pj=request.form.get('panels')
+    if pj:
+        try: panels=json.loads(pj)
+        except Exception: panels=None
+    if panels is None:
+        sid=session.get('sid'); panels=_LAST_RESULT.get(sid) or _load_last(sid) or []
+    # 全ページを検出し、受変電単線図ページ(高信頼検出が最多のページ)の種別件数を採用。
+    try: npages=_page_count(fn, data)
+    except Exception: npages=1
+    best_pg=-1; best_hi=-1; best_cnt={}; best_set=''; per_page=[]
+    for i in range(min(max(npages,1), 12)):
+        png=_page_png(fn, data, i, zoom=2)
+        if png is None: continue
+        cnt,setname,total=_sym_counts_page(png)
+        hi=sum(v for v in cnt.values())
+        per_page.append({'page':i,'set':setname,'detected':total,'by':cnt})
+        if hi>best_hi: best_hi=hi; best_pg=i; best_cnt=cnt; best_set=setname
+    extc,setfired=_ext_counts(panels)
+    rows=[]; gaps=[]
+    for t in _SYM_GAP_TYPES:
+        sv=best_cnt.get(t,0); ev=extc.get(t,0)
+        gap=sv-ev
+        row={'type':t,'jp':_SYM_TYPE_JP.get(t,t),'sym':sv,'ext':ev,'gap':gap,'set':(t in setfired)}
+        rows.append(row)
+        if gap>0 and not (t in setfired):   # セット発火種別は見かけ差なので取りこぼし断定しない
+            gaps.append(row)
+    return jsonify(ok=True, page=best_pg, set=best_set, rows=rows, gaps=gaps,
+                   per_page=per_page, note='記号検出(advisory)と抽出の種別件数の差。gap>0=記号検出の方が多い＝取りこぼし候補(図面で要確認)。セット発火種別は内包のため差は参考値。')
+
 # 確実ダウンロード(GET): ブラウザでURLを開くだけで保存できる。iOS/PC問わず動作。
 @app.route('/api/excel/download', methods=['GET'])
 @login_required

@@ -712,6 +712,41 @@ async function dwgSymColor(){
   }catch(e){ alert('記号着色に失敗しました: '+e); }
   finally{ if(btn){btn.disabled=false; if(!_dwgColored)btn.textContent='🎨 記号で着色(AI)';} }
 }
+
+// (B) 記号検出 × 抽出 のクロスチェック。記号検出で拾えた機器が抽出に無ければ「取りこぼし候補」を提示。
+// advisory: 抽出・選定は呼ばない。記号検出が本図向けに校正済みの種別のみ信頼度が高い(過検出/取りこぼしは図面で要確認)。
+async function symCheck(){
+  const btn=document.getElementById('symChkBtn'); const box=document.getElementById('symgap');
+  if(!lastData||!lastData.panels){ alert('先に図面を読み込み、コード選定を実行してください'); return; }
+  if(btn){btn.disabled=true;btn.textContent='記号を検出して抽出と突合中…';}
+  if(box){box.style.display='block';box.innerHTML='<div style="padding:10px 12px;background:#efe9fb;border:1px solid #c9b8ee;border-radius:8px;font-size:12.5px;color:#4b2e83">🔍 記号を検出して抽出と突合しています…（数秒〜）</div>';}
+  try{
+    const fd=new FormData();
+    if(curFiles&&curFiles.length) curFiles.forEach(f=>fd.append('file',f));
+    try{ fd.append('panels', JSON.stringify(lastData.panels)); }catch(e){}
+    const r=await fetch('/api/symcheck',{method:'POST',body:fd}); const j=await r.json();
+    if(!j||!j.ok){ if(box)box.innerHTML='<div style="padding:10px 12px;background:#fdecea;border:1px solid #e6a6a0;border-radius:8px;font-size:12.5px;color:#7a2018">記号検出で突合できませんでした: '+esc((j&&j.msg)||'失敗')+'<br><span style="color:#9a4">本番サーバにOpenCVが未導入だとこの機能は使えません（抽出・選定には影響しません）。</span></div>'; return; }
+    const rows=j.rows||[], gaps=j.gaps||[];
+    let t='<table style="border-collapse:collapse;font-size:12px;margin:6px 0"><thead><tr>'+
+      '<th style="border:1px solid #ddd;padding:3px 8px;background:#f3eefb">機器</th><th style="border:1px solid #ddd;padding:3px 8px;background:#f3eefb">記号検出</th><th style="border:1px solid #ddd;padding:3px 8px;background:#f3eefb">抽出</th><th style="border:1px solid #ddd;padding:3px 8px;background:#f3eefb">差</th></tr></thead><tbody>';
+    rows.forEach(function(x){ if(!x.sym&&!x.ext)return;
+      var hi=(x.gap>0&&!x.set); var st=hi?'background:#fff4e0;font-weight:600':'';
+      t+='<tr style="'+st+'"><td style="border:1px solid #ddd;padding:3px 8px">'+esc(x.type)+' <span style="color:#888">'+esc(x.jp||'')+'</span>'+(x.set?' <span style="color:#6b46c1;font-size:10px">(セット内包)</span>':'')+'</td>'+
+        '<td style="border:1px solid #ddd;padding:3px 8px;text-align:center">'+x.sym+'</td>'+
+        '<td style="border:1px solid #ddd;padding:3px 8px;text-align:center">'+x.ext+'</td>'+
+        '<td style="border:1px solid #ddd;padding:3px 8px;text-align:center">'+(x.gap>0?'+':'')+x.gap+(hi?' ⚠':'')+'</td></tr>';
+    });
+    t+='</tbody></table>';
+    var head, bg, bd, col;
+    if(gaps.length){ head='⚠ 取りこぼし候補 '+gaps.length+'種（記号検出の方が多い機器）'; bg='#fff4e0';bd='#e6b877';col='#7a3b00';
+      head+='：'+gaps.map(function(g){return esc(g.type)+' +'+g.gap;}).join('／')+' — 図面で実在をご確認の上、不足分は各盤の「＋部品を追加」で追加してください。';
+    }else{ head='✅ 記号検出の範囲では取りこぼしは見つかりませんでした（記号検出が校正済みの機器種別のみ・計器/CT/ZCT等は対象外）。'; bg='#eaf6ee';bd='#a9d7ba';col='#1f5c33'; }
+    box.innerHTML='<div style="padding:10px 12px;background:'+bg+';border:1px solid '+bd+';border-radius:8px;font-size:12.5px;color:'+col+'">'+
+      '<b>'+head+'</b>'+t+
+      '<div style="color:#777;font-size:11px">記号検出(advisory)は抽出・選定に影響しません。採用セット: '+esc(j.set||'')+' / 対象ページ: '+((j.page|0)+1)+'。記号検出自体が取りこぼす場合もあるため最終は図面目視で。</div></div>';
+  }catch(e){ if(box)box.innerHTML='<div style="padding:10px;color:#a00">突合に失敗しました: '+esc(''+e)+'</div>'; }
+  finally{ if(btn){btn.disabled=false;btn.textContent='🔍 記号検出で取りこぼし確認';} }
+}
 // 手で位置を置くモード切替。ONで図面タップ=選択中の機器のマーカーを配置/修正。
 function dwgTogglePlace(){
   _dwgPlaceMode=!_dwgPlaceMode;
@@ -797,7 +832,9 @@ function render(d,filter){
     '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">'+
     '<button id="allbtn" onclick="toggleAll()" style="background:#305496;color:#fff;border:none;padding:8px 16px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">全行を一括チェック</button>'+
     '<span style="font-size:12px;color:#888">もう一度押すと全解除</span>'+
-    '<button id="accApply" onclick="applyAccessories()" style="display:none;margin-left:auto;background:#2a7;color:#fff;border:none;padding:8px 16px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">盤付属品・板金サイズを反映して再選定</button></div>';
+    '<button id="symChkBtn" onclick="symCheck()" style="background:#6b46c1;color:#fff;border:none;padding:8px 16px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">🔍 記号検出で取りこぼし確認</button>'+
+    '<button id="accApply" onclick="applyAccessories()" style="display:none;margin-left:auto;background:#2a7;color:#fff;border:none;padding:8px 16px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer">盤付属品・板金サイズを反映して再選定</button></div>'+
+    '<div id="symgap" style="display:none;margin:0 0 12px"></div>';
   h+=bulkBar(d);   // 一括確定バー(図面に描かれない仕様をまとめて ○→◎ に昇格)
   h+='<table><thead><tr><th>部品名＋仕様〈幹線〉(負荷名称)</th><th>数量</th><th>提示</th><th>判定</th><th>最終選択コード</th><th>品名</th><th>確認</th></tr></thead><tbody>';
   let gid=0;
