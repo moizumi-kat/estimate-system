@@ -65,6 +65,9 @@ select{font-size:13px;padding:5px 6px;border:1px solid #bbb;border-radius:6px;ma
 #dwgInner .blob.on.sel{background:rgba(21,101,192,.44);border-color:#1565c0;box-shadow:0 0 0 3px rgba(21,101,192,.55);animation:none}
 @keyframes bpul{0%,100%{opacity:.7}50%{opacity:1}}
 #dwgInner .callout{position:absolute;transform:translate(10px,-50%);background:#c0392b;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;white-space:nowrap;z-index:7;box-shadow:0 1px 5px rgba(0,0,0,.35);pointer-events:none;display:none}
+/* 記号検出の枠(advisory)。既定は淡色、選択部品に一致する記号だけ .hot で強調。 */
+#dwgInner .symk{position:absolute;box-sizing:border-box;z-index:1;pointer-events:none;border:2px solid rgba(90,90,90,.35);border-radius:3px;background:transparent;transition:border-color .15s,background .15s,box-shadow .15s}
+#dwgInner .symk.hot{z-index:4;border-width:3px;box-shadow:0 0 0 2px rgba(255,255,255,.85);animation:bpul 1s ease-in-out infinite}
 #dwgListWrap tr.hot td,#dwgListWrap tr.hot{background:#ffe9c7}
 @media(max-width:800px){#dwgBody{flex-direction:column!important}#dwgListWrap{max-width:none!important;border-left:0!important;border-top:1px solid #ccc}}
 </style></head>
@@ -539,6 +542,8 @@ let _dwgURLs=[], _dvList=[], _dwgFile=0, _dwgPage=0, _dwgPages=1, _dwgCur=null;
 let _dwgPos={};     // seq -> {file,page,x,y}  位置(AI推定・ページ移動後も保持)
 let _dwgChk={};     // seq -> true  確認済み(消し込み)
 let _dwgColored=false;   // 記号着色の表示中フラグ(advisory)
+let _dwgMarkOn=false;    // 記号枠オーバーレイの表示中フラグ(対象部品だけ着色)
+let _dwgMarks={};        // "file:page" -> [{dev,canon,x,y,w,h,color}]  記号検出の座標(キャッシュ)
 let _dwgPlaceMode=false;  // 手で位置を置くモード(選択中の機器を図面タップで配置/修正)
 let _dwgFiles=[];   // 表示対象の図面: [{name, file?(端末メモリ), fidx?(サーバ保存)}]
 // 現在の図面を file(端末メモリ) か fidx(サーバ保存) でFormDataに積む
@@ -573,7 +578,7 @@ async function toggleDrawing(){
     alert('図面データが見つかりません。\nお手数ですが、同じ図面をもう一度「図面をアップロード」から選び直してください。選定結果はそのまま使えます。');
     return;
   }
-  _buildDevList(); _dwgFile=0; _dwgPage=0; _dwgPlaceMode=false;
+  _buildDevList(); _dwgFile=0; _dwgPage=0; _dwgPlaceMode=false; _dwgMarkOn=false; _dwgMarks={};
   p=document.createElement('div'); p.id='dwgPane';
   p.style.cssText='position:fixed;inset:0;background:#f7f5ef;z-index:9999;display:flex;flex-direction:column';
   const fopts=_dwgFiles.map((f,i)=>'<option value="'+i+'">'+esc(f.name)+'</option>').join('');
@@ -587,6 +592,7 @@ async function toggleDrawing(){
      '<button id="dwgLoc" onclick="dwgLocate()" style="margin-left:6px;background:#e0a000;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">この図面の位置を自動付け(AI)</button>'+
      '<button id="dwgNext" onclick="dwgNextUnchk()" style="margin-left:6px;background:#2e7d46;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">▶ 次の未確認へ</button>'+
      '<button id="dwgPlaceBtn" onclick="dwgTogglePlace()" style="margin-left:6px;background:#6b7a8d;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">✋ 手で位置</button>'+
+     '<button id="dwgSymMk" onclick="dwgSymMarks()" style="margin-left:6px;background:#00695c;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">🎯 記号を重ねる(対象だけ着色)</button>'+
      '<button id="dwgSym" onclick="dwgSymColor()" style="margin-left:6px;background:#1565c0;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">🎨 記号で着色(AI)</button>'+
      '<button onclick="toggleDrawing()" style="margin-left:auto;background:#c0504d;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">閉じる</button>'+
    '</div>'+
@@ -646,6 +652,7 @@ async function dwgShowPage(){
   _dwgColored=false; var _si=document.getElementById('dwgSymInfo'); if(_si)_si.style.display='none';
   var _sb=document.getElementById('dwgSym'); if(_sb)_sb.textContent='🎨 記号で着色(AI)';
   _dwgClearPins(); _dwgRevoke(); _dwgDrawMarks();   // このページに既に位置付け済みの機器はマーク再描画
+  if(_dwgMarkOn) _dwgDrawSymMarks();                // 記号枠オーバーレイもページ毎に再描画(未取得ページは次回取得)
   try{
     const fd=_dwgSrcFd(new FormData()); fd.append('page',_dwgPage);
     const r=await fetch('/api/pageimg',{method:'POST',body:fd});
@@ -713,6 +720,76 @@ async function dwgSymColor(){
   finally{ if(btn){btn.disabled=false; if(!_dwgColored)btn.textContent='🎨 記号で着色(AI)';} }
 }
 
+// ===== 対象部品だけ着色(記号枠オーバーレイ・advisory) =====
+// /api/symmark(OpenCV・APIキー不要)で記号の%座標を取得し、枠を重ねる。
+// 既定は全記号を淡色の枠で表示し、選択した部品の種別に一致する記号だけ強調(.hot)=対象部品だけ着色。
+// 抽出・選定には一切影響しない。機器名→種別の簡易判定(サーバ _dev_canon の軽量版)。
+function _dwgCanon(nm){
+  var j=String(nm||''); var s=j.toUpperCase();
+  function has(re){return re.test(s);}
+  if(j.indexOf('計器用変成器')>=0||has(/(^|[^A-Z])VCT([^A-Z]|$)/)) return 'VCT';
+  if(j.indexOf('計器用変圧器')>=0||has(/(^|[^A-Z])VT([^A-Z]|$)/)) return 'VT';
+  if(j.indexOf('真空コンデンサ')>=0||has(/(^|[^A-Z])VCS([^A-Z]|$)/)) return 'VCS';
+  if(j.indexOf('電磁接触器')>=0||has(/(^|[^A-Z])VMC([^A-Z]|$)/)) return 'VMC';
+  if(j.indexOf('真空遮断器')>=0||has(/(^|[^A-Z])VCB([^A-Z]|$)/)) return 'VCB';
+  if(j.indexOf('負荷開閉器')>=0||has(/(^|[^A-Z])LBS([^A-Z]|$)/)) return 'LBS';
+  if(j.indexOf('零相変流器')>=0||has(/(^|[^A-Z])ZCT([^A-Z]|$)/)) return 'ZCT';
+  if(j.indexOf('進相コンデンサ')>=0||j.indexOf('コンデンサ')>=0||has(/(^|[^A-Z])SC([^A-Z]|$)/)) return 'SC';
+  if(j.indexOf('リアクトル')>=0||has(/(^|[^A-Z])SR([^A-Z]|$)/)) return 'SR';
+  if(j.indexOf('断路器')>=0||has(/(^|[^A-Z])DS([^A-Z]|$)/)) return 'DS';
+  if((j.indexOf('変流器')>=0||has(/(^|[^A-Z])CT([^A-Z]|$)/))&&j.indexOf('零相')<0) return 'CT';
+  if(j.indexOf('継電器')>=0||has(/(^|[^A-Z])(OCR|DGR|OVGR|UVR|RPR)([^A-Z]|$)/)) return 'RELAY';
+  if((j.indexOf('変圧器')>=0||j.indexOf('トランス')>=0||has(/(^|[^A-Z])TR([^A-Z]|$)/))&&j.indexOf('計器用')<0) return 'TR';
+  return '';
+}
+function _dwgMarkKey(){ return _dwgFile+':'+_dwgPage; }
+async function dwgSymMarks(){
+  var btn=document.getElementById('dwgSymMk');
+  if(_dwgMarkOn){ _dwgMarkOn=false; if(btn){btn.textContent='🎯 記号を重ねる(対象だけ着色)';btn.style.background='#00695c';} _dwgClearSymMarks(); return; }
+  if(btn){btn.disabled=true;btn.textContent='記号を検出中…';}
+  try{
+    var key=_dwgMarkKey();
+    if(!_dwgMarks[key]){
+      var fd=_dwgSrcFd(new FormData()); fd.append('page',_dwgPage);
+      var r=await fetch('/api/symmark',{method:'POST',body:fd}); var j=await r.json();
+      if(!j||!j.ok){ alert('記号検出: '+((j&&j.reason==='no_cv2')?'本番サーバにOpenCVが必要です':'この図面向けのテンプレ校正が必要かもしれません')+'（抽出・選定には影響しません）'); return; }
+      _dwgMarks[key]=j.marks||[];
+    }
+    _dwgMarkOn=true; if(btn){btn.textContent='🎯 記号枠を消す';btn.style.background='#c0504d';}
+    _dwgDrawSymMarks();
+    if(!(_dwgMarks[key]||[]).length) alert('このページでは記号を検出できませんでした（別ページ、または未校正の可能性）。');
+  }catch(e){ alert('記号検出に失敗: '+e); }
+  finally{ if(btn){btn.disabled=false; if(!_dwgMarkOn){btn.textContent='🎯 記号を重ねる(対象だけ着色)';btn.style.background='#00695c';}} }
+}
+function _dwgClearSymMarks(){ document.querySelectorAll('#dwgInner .symk').forEach(function(e){e.remove();}); }
+function _dwgDrawSymMarks(){
+  var inner=document.getElementById('dwgInner'); if(!inner)return;
+  _dwgClearSymMarks();
+  if(!_dwgMarkOn) return;
+  var marks=_dwgMarks[_dwgMarkKey()]||[];
+  marks.forEach(function(m,i){
+    var el=document.createElement('div'); el.className='symk'; el.id='symk'+i;
+    el.style.left=m.x+'%'; el.style.top=m.y+'%'; el.style.width=m.w+'%'; el.style.height=m.h+'%';
+    var c=m.color||[90,90,90]; el.dataset.canon=m.canon||''; el.dataset.rgb=c.join(',');
+    el.style.borderColor='rgba('+c[0]+','+c[1]+','+c[2]+',.4)';
+    el.title=m.dev+(m.canon?' ('+m.canon+')':'');
+    inner.appendChild(el);
+  });
+  _dwgHotSym();   // 選択中の部品に一致する記号を強調
+}
+// 選択中の機器(_dwgCur)の種別に一致する記号枠を .hot で強調(他は淡色)=対象部品だけ着色。
+function _dwgHotSym(){
+  if(!_dwgMarkOn) return;
+  var d=_dvList.find(function(x){return x.seq===_dwgCur;});
+  var want=d?_dwgCanon(d.name):'';
+  document.querySelectorAll('#dwgInner .symk').forEach(function(el){
+    var rgb=(el.dataset.rgb||'90,90,90').split(',');
+    var match=(want&&el.dataset.canon===want);
+    el.classList.toggle('hot',!!match);
+    el.style.borderColor='rgba('+rgb.join(',')+','+(match?1:.4)+')';
+    el.style.background=match?'rgba('+rgb.join(',')+',.18)':'transparent';
+  });
+}
 // (B) 記号検出 × 抽出 のクロスチェック。記号検出で拾えた機器が抽出に無ければ「取りこぼし候補」を提示。
 // advisory: 抽出・選定は呼ばない。記号検出が本図向けに校正済みの種別のみ信頼度が高い(過検出/取りこぼしは図面で要確認)。
 async function symCheck(){
@@ -785,6 +862,7 @@ function dwgSelDev(seq){
   if(prev!==null&&prev!==undefined&&prev!==seq) _dwgNameStyle(prev);  // 前の選択を既定色/青へ戻す
   _dwgNameStyle(seq);           // 選択=赤(未確認)/青(確認済み)
   _dwgDrawMarks();              // 図面マーカーも sel/on を反映(赤/青)
+  _dwgHotSym();                 // 選択部品に一致する記号枠だけ強調(対象だけ着色)
   var row=document.getElementById('dv'+seq), pin=document.getElementById('dpin'+seq), c=document.getElementById('dwgCallout');
   if(row){ row.scrollIntoView({block:'center',behavior:'smooth'}); }
   if(pin){ pin.scrollIntoView({block:'center',behavior:'smooth'});

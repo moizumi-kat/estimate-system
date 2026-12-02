@@ -4730,6 +4730,45 @@ def api_symcolor():
     except Exception as e:
         return jsonify(ok=False, reason='error', msg=str(e)[:120])
 
+@app.route('/api/symmark', methods=['POST'])
+@login_required
+def api_symmark():
+    """図面ページの記号をテンプレートマッチングで検出し、各記号の位置(箱)を%で返す(advisory)。
+    /api/symcolor が全記号を焼き込んだPNGを返すのに対し、こちらは座標だけを返すので
+    クライアントが『選択した部品の記号だけ着色』=対象部品だけ強調 を実現できる。
+    抽出・選定は一切呼ばない(回帰ゼロ)。OpenCV未導入/未校正でも marks=[] を返すだけ。"""
+    try:
+        import symbol_detect as _sd
+    except Exception:
+        return jsonify(ok=False, reason='module', marks=[])
+    if not _sd.available():
+        return jsonify(ok=False, reason='no_cv2', marks=[])
+    fn,data=_src_or_stored()
+    if data is None: return jsonify(ok=False, reason='no_file', marks=[])
+    try: idx=int(request.form.get('page','0') or 0)
+    except Exception: idx=0
+    png=_page_png(fn, data, idx, zoom=2)
+    if png is None: return jsonify(ok=False, reason='no_page', marks=[])
+    tset=(request.form.get('set','') or '').strip()
+    try:
+        used = tset if tset else _sd.best_set(png)
+        det = _sd.detect(png, None if (not used or used=='default') else used)
+        # 画像実寸(px)を得て %座標へ正規化(表示スケールに依存しない)
+        import cv2, numpy as np
+        arr=np.frombuffer(png,np.uint8); img=cv2.imdecode(arr,cv2.IMREAD_COLOR)
+        H,W = (img.shape[0],img.shape[1]) if img is not None else (0,0)
+        marks=[]
+        for d in det:
+            if not W or not H: break
+            x,y,w,h=d['x'],d['y'],d['w'],d['h']
+            marks.append({'dev':d['dev'],'name':d['name'],'canon':(_dev_canon(d['dev']) or ''),
+                'x':round(100.0*x/W,2),'y':round(100.0*y/H,2),
+                'w':round(100.0*w/W,2),'h':round(100.0*h/H,2),
+                'color':d['color'],'score':d['score']})
+        return jsonify(ok=True, set=used, marks=marks, sets=_sd.list_sets())
+    except Exception as e:
+        return jsonify(ok=False, reason='error', marks=[], msg=str(e)[:120])
+
 # ===== (B) 記号検出 × 抽出 のクロスチェック =====
 # 目的: 本番の二重Vision抽出が「全機器を拾えているか」を記号検出で裏取りし、
 #       記号検出>抽出 の機器種別を「取りこぼし候補」として人に提示する(全機器抽出の担保)。
