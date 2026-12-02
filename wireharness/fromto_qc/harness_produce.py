@@ -243,6 +243,7 @@ def produce(seq_paths, skel_paths=None, seiban='', layout_path=None, strict=True
     status = 'ok' if not da['defects'] else 'has_defects'
     out = {'seiban': seiban, 'status': status,
            'defects': da['defects'], 'external': da['external'],
+           'orphan_terminals': da.get('orphan_terminals', []),
            'summary': {**da['summary'], '生成号線': len(sheet), '生成渡り(電線)': n_wires,
                        '端子要確認': n_confirm,
                        '判定': ('不備なし→出力' if status == 'ok' else '不備あり→修正案を提示')}}
@@ -252,6 +253,49 @@ def produce(seq_paths, skel_paths=None, seiban='', layout_path=None, strict=True
         out['sheet'] = None
         out['reference_sheet'] = sheet     # 参考(不備解消前の暫定生成)
     return out
+
+
+_DEFECT_JP = {'float': '線端が未接続', 'tb': '端子台番号が空', 'near': '端子直前で停止',
+              'bus': '単線母線', 'watari': '渡り先未確定', 'orphan': '孤立端子'}
+
+
+def defect_report_md(result, orphan_limit=40):
+    """produce()/analyze_defects の結果 → 設計差し戻し用の図面不具合リスト(Markdown文字列)。
+    A: システム自動検出の不具合(宙ぶらりん線端/端子台番号空/端子直前)=要修正。
+    B: 孤立端子(番号ありだが配線ゼロ)=要確認(結線漏れ/予備の別を設計で確認)。
+    『これらを図面に正しく記載すれば、システムは推測なし(◎誤答ゼロ)で結線を生成できる』もの。
+    孤立端子は多いとノイズのため orphan_limit 件で打ち切り、総数は注記する。"""
+    seiban = result.get('seiban', '')
+    defects = result.get('defects', [])
+    orphans = result.get('orphan_terminals', [])
+    L = [f"# 図面不具合リスト（製番 {seiban}）設計差し戻し用", "",
+         "下記を図面に正しく記載いただくと、システムが推測なし（◎誤答ゼロ）でFrom-Toを生成できます。", "",
+         f"## A. 自動検出した不具合（要修正・{len(defects)}件）", ""]
+    if defects:
+        L += ["| # | シート | 位置 | 種別 | 設計への依頼 | 候補 |",
+              "|---|---|---|---|---|---|"]
+        for i, d in enumerate(defects, 1):
+            lab = d.get('label', {})
+            pos = f"({lab.get('x', 0):.0f},{lab.get('y', 0):.0f})" if lab else ''
+            cand = '／'.join(d.get('candidates', [])[:4])
+            L.append(f"| {i} | {d.get('sheet', '')} | {pos} | "
+                     f"{_DEFECT_JP.get(d.get('cat'), d.get('cat'))} | {d.get('fix', '')} | {cand} |")
+    else:
+        L.append("（なし）")
+    L += ["", f"## B. 孤立端子＝番号ありだが配線なし（要確認・{len(orphans)}件）", "",
+          "※ 結線漏れの疑い。実際に結線が必要なら図面に追記、予備なら予備と明記してください。"]
+    if orphans:
+        L += ["", "| # | シート | 端子 | 位置 |", "|---|---|---|---|"]
+        for i, o in enumerate(orphans[:orphan_limit], 1):
+            lab = o.get('label', {})
+            pos = f"({lab.get('x', 0):.0f},{lab.get('y', 0):.0f})" if lab else ''
+            L.append(f"| {i} | {o.get('sheet', '')} | {o.get('device', '')} | {pos} |")
+        if len(orphans) > orphan_limit:
+            L.append(f"| … | | 他 {len(orphans) - orphan_limit} 件（件数が多い＝図面が密／全体レビュー推奨） | |")
+    else:
+        L.append("（なし）")
+    L += ["", f"（自動検出 不備{len(defects)}件・孤立端子{len(orphans)}件）"]
+    return '\n'.join(L)
 
 
 def route_and_length(seq_paths, skel_paths=None, seiban='', dct_paths=None,
