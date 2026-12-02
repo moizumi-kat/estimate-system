@@ -108,7 +108,8 @@
    ],
    "th": 0.82,
    "jis": "06-09-10",
-   "name": "変流器"
+   "name": "変流器",
+   "verify": "circle"
   },
   "ZCT": {
    "file": "ZCT.png",
@@ -119,7 +120,8 @@
    ],
    "th": 0.84,
    "jis": "06-13-10",
-   "name": "零相変流器"
+   "name": "零相変流器",
+   "verify": "circle"
   },
   "METER_A": {
    "file": "METER_A.png",
@@ -130,7 +132,8 @@
    ],
    "th": 0.8,
    "jis": "08系",
-   "name": "計器(A)"
+   "name": "計器(A)",
+   "verify": "circle"
   },
   "METER_V": {
    "file": "METER_V.png",
@@ -141,7 +144,8 @@
    ],
    "th": 0.8,
    "jis": "08系",
-   "name": "計器(V)"
+   "name": "計器(V)",
+   "verify": "circle"
   }
  }
 }

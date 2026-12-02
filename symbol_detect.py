@@ -89,10 +89,41 @@ def _nms(boxes, scores, iou=0.35):
     return keep
 
 
+def _circle_in_box(gray, box, pad=0.15):
+    """boxの中に実際に円(リング)が在るかをHoughCirclesで幾何検証する。
+    小円記号(CT/ZCT/計器)はテンプレ低分散でTM_CCOEFF_NORMEDがテキスト/ハッチングにも
+    高スコアを乱発する(過検出)。『円が無い=偽検出』として棄却するための後段フィルタ。
+    戻り: 円が見つかれば True。失敗/例外時は True(fail-open=実検出を落とさない)。"""
+    try:
+        import cv2, numpy as np
+        x1, y1, x2, y2 = box
+        w = x2 - x1; h = y2 - y1
+        if w < 6 or h < 6:
+            return True
+        px = int(w * pad); py = int(h * pad)
+        X1 = max(0, x1 - px); Y1 = max(0, y1 - py)
+        X2 = min(gray.shape[1], x2 + px); Y2 = min(gray.shape[0], y2 + py)
+        sub = gray[Y1:Y2, X1:X2]
+        if sub.size == 0:
+            return True
+        sub = cv2.GaussianBlur(sub, (3, 3), 0)
+        mn = min(sub.shape[:2])
+        rmin = max(3, int(mn * 0.18)); rmax = max(rmin + 2, int(mn * 0.62))
+        circ = cv2.HoughCircles(sub, cv2.HOUGH_GRADIENT, dp=1.2, minDist=max(6, mn // 2),
+                                param1=110, param2=18, minRadius=rmin, maxRadius=rmax)
+        return circ is not None and len(circ[0]) >= 1
+    except Exception:
+        return True
+
+
 def _detect_raw(gray, tset=None):
-    """全機種をマッチングし、グローバルNMS後の検出リストを返す。"""
+    """全機種をマッチングし、グローバルNMS後の検出リストを返す。
+    cfgの devices[dev]['verify']=='circle' の機種は、NMS後にHoughCirclesで
+    『実際に円が在るか』を検証し、無いものを棄却(小円の過検出対策)。
+    verify未指定の機種は従来どおり(既存セット不変=回帰ゼロ)。"""
     import cv2, numpy as np
     c = _load(tset); cfg = c['cfg']; tpls = c['tpls']
+    cfgdevs = cfg.get('devices', {})
     scales = cfg.get('scales', [0.85, 1.0, 1.16])
     allb, alls, alld = [], [], []
     H, W = gray.shape[:2]
@@ -111,7 +142,10 @@ def _detect_raw(gray, tset=None):
     keep = _nms(allb, alls, cfg.get('nms_iou', 0.35))
     out = []
     for i in keep:
-        out.append({'dev': alld[i], 'box': allb[i], 'score': alls[i]})
+        dev = alld[i]; box = allb[i]
+        if cfgdevs.get(dev, {}).get('verify') == 'circle' and not _circle_in_box(gray, box):
+            continue   # 円が無い=偽検出として棄却
+        out.append({'dev': dev, 'box': box, 'score': alls[i]})
     return out
 
 
