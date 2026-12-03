@@ -136,7 +136,11 @@ def locator_resolution(seiban_dir):
 def _nsym(sym, lmap):
     s = dn.strip_marks(str(sym)).upper()
     base = s.split('-')[0]
-    if re.fullmatch(r'[A-Z]', base) and base in lmap:
+    # ロケーター潰しは「記号全体が裸の単文字」の時だけ(s==base)。個体名を持つ 'F-WL1A'(=WL表示灯の
+    # ヒューズ)は base='F' が lmap['F'](例 'RST2')に誤潰しされ '-WL1A' を失う→生成側(空lmap='FWL1A')と
+    # 名前が食い違い偽netgapになっていた。裸'F'は resolve() が先に実機器へ解決済みのためガードで不変。
+    # 5-21071 WLヒューズ2本が命中(+2)・他12製番は s==base のみ従来どおり潰す＝回帰ゼロ(全13 A/B実測)。
+    if re.fullmatch(r'[A-Z]', base) and base in lmap and s == base:
         s = lmap[base]
     c = dn.canon(s)                        # ハイフン等の表記ゆれを吸収(FX-1≡FX1)
     # LUG端子台(LugTB=CKT型圧着端子ブロック)は引込TBと同一機器(図面でLugTB-6とTB-6の二重ラベル・
