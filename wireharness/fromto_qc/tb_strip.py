@@ -32,9 +32,14 @@ def read_strips(draw_paths):
             if not m:
                 continue
             spec = d.get('TYPE_SPEC', '') or d.get('TYPE', '')
-            # 主幹用の太物端子台(BN100W等)・主幹ストリップ(1桁番号 TB1/TB2)は
-            # 分岐回路の相端子台ではないため除外。
-            if re.search(r'100W|60W', spec) or len(m.group(1)) < 2:
+            # 主幹用の太物端子台(BN100W等)は分岐回路の相端子台でないため除外。
+            if re.search(r'100W|60W', spec):
+                continue
+            # 単桁番号の台(TB1/TB2)は従来「主幹ストリップ」とみなし除外していたが、盤により
+            # 単桁台が分岐相端子台のことがある(3-21083=台1/2が回路1/2の相端子台)。制御/リレー端子台
+            # (BNH…=BNH15等の小型端子)を含む単桁台のみ分岐として採用し、太物主幹(BN400NW等・BNH無し)は
+            # 従来どおり除外する。全13でBNHを持つ単桁台は3-21083 TB1のみ=他盤は不変(回帰ゼロ)。
+            if len(m.group(1)) < 2 and 'BNH' not in spec:
                 continue
             cap = None
             mm = _CAP_RE.search(spec)
