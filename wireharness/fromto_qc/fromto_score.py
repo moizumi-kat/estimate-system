@@ -613,6 +613,21 @@ _COLLECT_GAPS = False
 _LAST_GAPS = []
 
 
+def _partsub(ns, pfull, dev2nets, default):
+    """手本の人呼称(略称)を、PARTS(canon)の部分文字列として一意に含む生成済み機器へ解決する。
+    例 手本 'ﾀｲﾏﾕﾆｯﾄ' → PARTS '年間ﾌﾟﾛｸﾞﾗﾑﾀｲﾏﾕﾆｯﾄ' を持つ機器 YTM。len≥4・一意・生成済みのときだけ。
+    _dev_resolve の同ルールを主経路用に切り出したもの(他の曖昧ルールは退行源のため使わない=0bc-93)。"""
+    tk = dn.canon(dn.strip_marks(str(ns)).upper())
+    if len(tk) < 4:
+        return default
+    hits = {dv for cp, dv in pfull if tk in cp}
+    if len(hits) == 1:
+        c = next(iter(hits))
+        if c in dev2nets:
+            return c
+    return default
+
+
 def _spec_bases(s):
     """TB形式文字列から基本形式トークン集合(BN75W 等)。スケルトンとD002の突合に使う。"""
     return set(re.findall(r'BN[H]?\d+[LMW]+', str(s or '')))
@@ -1189,14 +1204,22 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
             # 注: 盤外形の外側に描かれた圧着端子(付属品)はLugでなく手本にも無いため元から非計上。
             if is_oversize(w):
                 continue                       # 太物(≥8sq)=主回路=別工程(1人目)。境界は手本に合わせる
-            na = _nsym(resolve(ra, rb, _g_circ(a.get('gousen'))), lmap)
-            nb = _nsym(resolve(rb, ra, _g_circ(b.get('gousen'))), lmap)
+            rna = resolve(ra, rb, _g_circ(a.get('gousen')))
+            rnb = resolve(rb, ra, _g_circ(b.get('gousen')))
+            na = _nsym(rna, lmap)
+            nb = _nsym(rnb, lmap)
             # 【2026-12-04】1:1別名(_pa: 主幹ELCB↔MCCB・PARTS人呼称→機器名)を通常端子辺の主経路にも適用。
             # 従来は空端子/dev_level経路(_dev_resolve)でしか別名化されず、負荷側端子(2/4/6)辺の
             # 手本ELCB-N が生成側MCCB-N に化けずpresent-gapになっていた(5-21058 ELCB110-113等)。
-            # _pa は1:1検証済(実ELCBは別名に無く不変)＝miss→hitの単調増加・◎誤答ゼロ。
             na = _pa.get(na, na)
             nb = _pa.get(nb, nb)
+            # さらに、生成側に無い非TB機器は『PARTS略称の部分一致(len≥4・一意)』だけ補う(例 手本
+            # 'ﾀｲﾏﾕﾆｯﾄ'→機器YTM)。_dev_resolveの他ルール(SPD-分離器/範囲)は精密化でname_agnostic救済の
+            # hitを露呈損失させ132を退行させたため入れない(0bc-93)。部分一致は正ネットに着地し退行なし。
+            if na not in dev2nets and not na.upper().startswith('TB'):
+                na = _partsub(rna, _pfull, dev2nets, na)
+            if nb not in dev2nets and not nb.upper().startswith('TB'):
+                nb = _partsub(rnb, _pfull, dev2nets, nb)
             xp = node_primary(na, a['term'], nb)
             yp = node_primary(nb, b['term'], na)
             if xp == yp:
