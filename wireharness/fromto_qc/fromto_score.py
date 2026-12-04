@@ -1005,7 +1005,10 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
             nn = [node2net[c] for c in cs if c in node2net]
             return set().union(*nn) if nn else set()
         ft_ = _fold_term(ns, term)
-        if dev_level or (ft_ == '' and (_LAMP.match(ns.upper()) or _BTN.match(ns.upper()))):
+        # 【茂泉様確定2026-12】手本の端子が空＝製造任意(どの端子でも可)。この時はシステムの端子値
+        # ('?'/空/+-/番号)を問わず機器単位で一致とみなす(表示灯/押ボタンに限らず全機器)。手本が空の端点は
+        # 端子を所与とせず機器単位で照合。緩和のみ＝一致は単調非減少。
+        if dev_level or ft_ == '':
             # 『端子番号は入力済み』前提: 端子番号は所与とみなし機器単位で照合(診断用の上限)。
             # _dev_resolve=PARTS別名(1:1)＋略称部分一致で手本の人呼称を本番機器名へ正規化。
             dn_ = set(dev2nets.get(_dev_resolve(ns), set()))

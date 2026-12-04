@@ -104,6 +104,22 @@ def _onoff_switch(device, no, terminal):
     return device, no, terminal
 
 
+# 手本が端子を空にする＝製造任意(どちらに繋いでもよい/未確定)。この時システムが出す値は『設計確定の
+# 指示』でなく『推奨/要確認』なので ()で囲み、現場が裸の番号(=設計確定・必ずその端子)と取り違えないようにする
+# (茂泉様確定2026-12)。対象: ランプ極性 +/-(無極性＝製造任意)、未解決 '?'。採点は生端子を使うので ()は非依存。
+_LAMP_DEV = re.compile(r'^(GL|RL|OL|WL|YL|PL|SL|BL)$')
+
+
+def _opt_bracket(device, term):
+    """出力端子に括弧ルールを適用。'?'→'(?)'、ランプの +/- →'(+)'/'(-)'、それ以外(設計確定番号)は裸。"""
+    t = (term or '').strip()
+    if t == '?':
+        return '(?)'
+    if t in ('+', '-') and _LAMP_DEV.match(norm(device).upper()):
+        return f'({t})'
+    return t
+
+
 def build_sheet(seq_paths, skel_paths=None, seiban='', place_of=None, priority='connection',
                 default_wire=None):
     """ハーネスシートの電線レコードを生成。
@@ -219,7 +235,7 @@ def build_sheet(seq_paths, skel_paths=None, seiban='', place_of=None, priority='
             if key not in idx:
                 idx[key] = {'place': place_of.get(norm(dev), ''), 'device': d,
                             'no': (prov if unfilled_tb else n),
-                            'terminal': (dsp_term if dsp_term and dsp_term != '?' else ''),
+                            'terminal': _opt_bracket(d, dsp_term),
                             'x': x, 'y': y, 'unfilled_tb': unfilled_tb}
                 terms.append((key, x, y))
         # 機器内ピンの誤グルーピング除外: 1つの実機器の端子だけで≥4端子が同一号線に束ねられるのは
