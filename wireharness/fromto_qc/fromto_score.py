@@ -1191,6 +1191,12 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
                 continue                       # 太物(≥8sq)=主回路=別工程(1人目)。境界は手本に合わせる
             na = _nsym(resolve(ra, rb, _g_circ(a.get('gousen'))), lmap)
             nb = _nsym(resolve(rb, ra, _g_circ(b.get('gousen'))), lmap)
+            # 【2026-12-04】1:1別名(_pa: 主幹ELCB↔MCCB・PARTS人呼称→機器名)を通常端子辺の主経路にも適用。
+            # 従来は空端子/dev_level経路(_dev_resolve)でしか別名化されず、負荷側端子(2/4/6)辺の
+            # 手本ELCB-N が生成側MCCB-N に化けずpresent-gapになっていた(5-21058 ELCB110-113等)。
+            # _pa は1:1検証済(実ELCBは別名に無く不変)＝miss→hitの単調増加・◎誤答ゼロ。
+            na = _pa.get(na, na)
+            nb = _pa.get(nb, nb)
             xp = node_primary(na, a['term'], nb)
             yp = node_primary(nb, b['term'], na)
             if xp == yp:
