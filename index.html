@@ -183,6 +183,12 @@ $('stopBtn').onclick=()=>{ if(controller){controller.abort();} idle();showStop(f
 function _jobSave(jid,n){try{localStorage.setItem('estimate_job',JSON.stringify({jid:jid,n:n,ts:Date.now()}));}catch(e){}}
 function _jobClear(){try{localStorage.removeItem('estimate_job');}catch(e){}}
 function _jobGet(){try{return JSON.parse(localStorage.getItem('estimate_job')||'null');}catch(e){return null;}}
+// --- 抽出中に画面を眠らせない(Screen Wake Lock・iOS16.4+/対応端末のみ・失敗しても無害) ---
+let _wakeLock=null,_wakeWant=false;
+async function _wakeOn(){ _wakeWant=true; try{ if('wakeLock' in navigator){ _wakeLock=await navigator.wakeLock.request('screen'); } }catch(e){} }
+function _wakeOff(){ _wakeWant=false; try{ if(_wakeLock){ _wakeLock.release(); } }catch(e){} _wakeLock=null; }
+// タブに戻った時、まだ処理中なら再取得(wakeLockは非表示中に自動解放されるため)
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&_wakeWant&&!_wakeLock){ _wakeOn(); } });
 // 抽出ジョブの進捗ポーリング(開始後・復帰後 共通)。完了でdを返す。中止でnull。
 async function pollJob(jid,n){
   let waited=0;
@@ -208,6 +214,7 @@ $('goExtract').onclick=async()=>{
   if(!curFiles||!curFiles.length)return;
   $('err').classList.remove('show');$('goExtract').disabled=true;setStep(2);
   busy('[1/2] 図面から部品を抽出しています…（'+esc(curFiles.map(f=>f.name).join(' ／ '))+'・30秒〜数分）');showStop(true);
+  _wakeOn();   // 抽出中は画面を眠らせない(自動ロック→タブ再読込による中断を防ぐ)
   controller=new AbortController();
   const fd=new FormData();curFiles.forEach(f=>fd.append('file',f));
   try{
@@ -227,7 +234,7 @@ $('goExtract').onclick=async()=>{
     _jobClear();
     if(e.name==='AbortError')return;
     fail(e.message);
-  }finally{$('goExtract').disabled=false;}
+  }finally{$('goExtract').disabled=false;_wakeOff();}
 };
 
 // 抽出結果テーブル（コードなし、品名と数量だけ）
@@ -1261,10 +1268,10 @@ async function _doRestore(){
     else{
       // 進行中/完了済みの抽出を復帰
       setStep(2);showStop(true);controller=new AbortController();
-      busy('前回の抽出を復帰しています…');
+      busy('前回の抽出を復帰しています…'); _wakeOn();
       try{
         const d=await pollJob(job.jid,job.n||1);
-        if(d===null)return;          // 中止
+        if(d===null){_wakeOff();return;}          // 中止
         _jobClear();
         extracted=d.panels;idle();showStop(false);
         var erows=_rowCount(d.panels);
@@ -1279,8 +1286,8 @@ async function _doRestore(){
           // 大きい抽出をスマホで自動描画すると落ちるためボタンに(タップ時描画)
           _restoreMark('ok'); _extractedButton(d);
         }
-        return;
-      }catch(e){ _jobClear();idle();showStop(false);
+        _wakeOff(); return;
+      }catch(e){ _jobClear();idle();showStop(false);_wakeOff();
         // 復帰失敗(時間切れ等)は静かに通常画面へ(直近の選定結果があれば次で表示)
       }
     }
