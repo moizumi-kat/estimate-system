@@ -134,8 +134,19 @@ def _reading_order(panel, yrow_tol=_YROW_TOL):
     return out
 
 
-def _letters(n):
-    """A,B,...,Z,AA,AB,… を n 個。"""
+def _letters(n, two_page=False):
+    """n 個のロケーター文字を返す。
+    two_page=False(既定・従来): A,B,…,Z,AA,AB,… (Excel列名式)。本番 locator_apply 等は従来のまま。
+    two_page=True: A,B,…,Z,1A,1B,…,1Z,2A,… (DCT実データの命名式＝1ページ26文字+「ページ数」接頭)。
+      DCT逆算(0bc-89)で、実DCTは27個目を 'AA' でなく '1A' と振ると実証。採点の位置ベース採番で使う。"""
+    if two_page:
+        out = []
+        for i in range(n):
+            if i < 26:
+                out.append(chr(ord('A') + i))
+            else:
+                out.append(f'{i // 26}{chr(ord("A") + i % 26)}')
+        return out
     out = []
     i = 0
     while len(out) < n:
@@ -150,19 +161,22 @@ def _letters(n):
     return out
 
 
-def assign(layout_paths, basis_prefix='auto'):
+def assign(layout_paths, basis_prefix='auto', broad=False, two_page=False):
     """内部配置図群 → ロケーター割当。盤(基)ごとに読み順(上→下,左→右)で A,B,C…。
     basis_prefix: 'auto'=盤が複数なら基番号を前置(2-A) / True=常に前置 / False=前置しない。
+    broad: False(既定・従来)=ロケーター対象部品(AXR/TM/RU?S)のみ。True=配置図の全機器を対象
+      (DCT逆算0bc-89で、実DCTのロケーター対象は制御リレー・小部品ほぼ全部＝広いと実証)。
+    two_page: 文字体系(_letters参照)。True=DCT実データ式 A-Z→1A…。採点の位置ベース採番で使う。
     戻り: {'by_actual': {実機器sym: ロケーター}, 'by_locator': {ロケーター: 実機器sym},
            'panels': [[(ロケーター, part)...]...]}。"""
-    parts = actual_parts(layout_paths)
+    parts = _all_device_parts(layout_paths) if broad else actual_parts(layout_paths)
     panels = _cluster_panels(parts)
     multi = len(panels) > 1
     prefix = (basis_prefix is True) or (basis_prefix == 'auto' and multi)
     by_actual, by_locator, panel_out = {}, {}, []
     for bi, panel in enumerate(panels, start=1):
         ordered = _reading_order(panel)                            # 上→下(行まとめ), 左→右
-        letters = _letters(len(ordered))
+        letters = _letters(len(ordered), two_page=two_page)
         rows = []
         for lt, pr in zip(letters, ordered):
             loc = f'{bi}-{lt}' if prefix else lt

@@ -91,7 +91,8 @@ def locator_resolution(seiban_dir):
         if m:
             return m
     # 2) DCTが無い場合のみ、我々が位置ベースで採番して代替する(内部配置図D001の実機器＋位置)。
-    a = LA.assign(layout)
+    #    DCT逆算(0bc-89)で実証した命名規則で付番する: broad=全機器対象 / two_page=A-Z→1A…。
+    a = LA.assign(layout, two_page=True)
     bare2 = collections.Counter()
     for loc, actual in a['by_locator'].items():
         m[loc.upper()] = actual.upper()
@@ -556,7 +557,7 @@ def _letter_assign_map(seiban_dir):
     if not layout:
         return out
     try:
-        a = LA.assign(layout)
+        a = LA.assign(layout, two_page=True)   # 0bc-89 逆算規則で付番
     except Exception:
         return out
     for loc, actual in a.get('by_locator', {}).items():
