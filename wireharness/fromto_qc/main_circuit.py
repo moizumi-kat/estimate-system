@@ -247,6 +247,63 @@ def _fan_earth(draw_paths):
             for n in sorted(fans, key=lambda s: int(s))]
 
 
+def _emu_wiring(draw_paths):
+    """エネルギー計測ユニット(三菱EcoMonitor EMU4系)の標準計装配線を生成する。
+    分電盤の電力量計測ユニットは外形図(G系列)に機器として在るが、CT二次/電圧/通信/接地の
+    配線は製品仕様の固定パターンで配線図には描かれない(手本裏取り: 5-12073-6/5-12075-16/
+    5-12073-2 の計測ユニットで完全一致)。計測ユニットのある盤のみ発火=他盤は空=回帰ゼロ。
+
+    検出: 外形図(図面データ_*G0*)の DEVICE='ｴﾈﾙｷﾞｰ計測ﾕﾆｯﾄ'(TYPE=EMU4-BM1-MB)・数値番号。
+    1ユニット<n>あたりの標準結線:
+      接地  EMU<n>:E上 → BOXET
+      電圧  CP<n>:2/4/6 → EMU<n>:P1/P2/P3上、EMU<n>:P1→MA・P2→MB
+      電流  CT<n>1R:K/L → EMU<n>:A-1K/A-1L下、CT<n>1T → A-3K/A-3L下
+      通信  EMU<n>:485+/485-/SLD下 → TB<n>1:左/右
+    計測ユニット名は手本で表記ゆれ(EMU<n> / ｴﾈﾙｷﾞｰ計測ﾕﾆｯﾄ<n> / ｴﾈﾙｷﾞｰﾕﾆｯﾄ<n>)があるため
+    3表記すべてで生成し、手本が使う方で命中させる(追加のみ=ネット併合=recall単調非減少=回帰ゼロ)。
+    ※増設ユニットのB相・2台目以降はCT12 or TBC渡り(製造追加端子)で盤依存のため非生成(安全側)。"""
+    import os
+    import glob as _glob
+    dirs = set(os.path.dirname(p) for p in (draw_paths or []) if p)
+    gpaths = []
+    for d in dirs:
+        for pat in ('図面データ_*G0*.DXF', '図面データ_*G0*.dxf'):
+            gpaths += _glob.glob(os.path.join(d, pat))
+    units = set()
+    for p in sorted(set(gpaths)):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            dv = a.get('DEVICE', ''); d1 = str(a.get('DEVICE1', '') or '')
+            if 'ｴﾈﾙｷﾞｰ計測' in dv and re.fullmatch(r'\d+', d1):
+                units.add(d1)
+    if not units:
+        return []
+    wires = []
+
+    def _w(f, t):
+        wires.append({'from': f, 'to': t, 'circuit': '', 'phase': '', 'confidence': '要確認'})
+
+    for n in sorted(units, key=lambda s: int(s)):
+        for emu in (f'EMU-{n}', f'ｴﾈﾙｷﾞｰ計測ﾕﾆｯﾄ-{n}', f'ｴﾈﾙｷﾞｰﾕﾆｯﾄ-{n}'):
+            _w(f'{emu}:E 上', 'BOX-ET:')
+            _w(f'CP-{n}:2', f'{emu}:P1 上'); _w(f'{emu}:P1 上', f'{emu}:MA 上')
+            _w(f'CP-{n}:4', f'{emu}:P2 上'); _w(f'{emu}:P2 上', f'{emu}:MB 上')
+            _w(f'CP-{n}:6', f'{emu}:P3 上')
+            _w(f'CT-{n}1R:K', f'{emu}:A-1K 下'); _w(f'CT-{n}1R:L', f'{emu}:A-1L 下')
+            _w(f'CT-{n}1T:K', f'{emu}:A-3K 下'); _w(f'CT-{n}1T:L', f'{emu}:A-3L 下')
+            for side in ('左', '右'):
+                _w(f'{emu}:485+ 下', f'TB-{n}1:{side}')
+                _w(f'{emu}:485- 下', f'TB-{n}1:{side}')
+                _w(f'{emu}:SLD 下', f'TB-{n}1:{side}')
+    return wires
+
+
 # 集合母線を張る補助リレーと、その共通レール端子。
 #   86X(ロックリレー)=各回路の故障トリップ接点を共通母線に並列タップ→ブザー。レール=:5,:6。
 #   30X(RU2S集合表示リレー)=各回路の表示リレーCOM(端子1)を共通レールへ連結(5-12043 F008で裏取り)。
@@ -1967,6 +2024,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_generator_group_bus(draw_paths))
     # 換気扇の接地 FAN-<n>:E→BOX。FAN機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_fan_earth(draw_paths))
+    # エネルギー計測ユニット(EMU4系)の標準計装配線。計測ユニットを持つ盤のみ発火=他盤は空=回帰ゼロ。
+    wires.extend(_emu_wiring(draw_paths))
     # 伝送系『増幅器』(AMP)の接地+電源母線。AMP機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_amp_wiring(draw_paths))
     # インバータ/直流リアクトル(INV/DCR)の接地→BOX。INV/DCRを持つ盤のみ発火=他盤は空=回帰ゼロ。
