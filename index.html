@@ -54,15 +54,16 @@ select{font-size:13px;padding:5px 6px;border:1px solid #bbb;border-radius:6px;ma
 .manual{font-size:13px;padding:5px 6px;border:1px solid #bbb;border-radius:6px}
 /* 図面ビューアのピン(赤数字2px・白フチ)・ふきだし */
 /* 3状態: 既定=黒 / 選択=赤 / 確認済み=青(青が最優先=全部青で完了) */
-#dwgInner .pin{position:absolute;transform:translate(-50%,-50%);color:#111;font-weight:700;font-size:11px;line-height:1;padding:4px;cursor:pointer;z-index:3;text-shadow:0 0 1px #fff,0 0 1px #fff,0 0 1px #fff,0 0 1px #fff}
-#dwgInner .pin:hover{font-size:13px;color:#e00000}
-#dwgInner .pin.sel{font-size:14px;color:#e00000}
+/* ◯マーカーは図面の記号/文字に合わせて小さく(記号より小さくても可)。選択/確認時のみ強調。 */
+#dwgInner .pin{position:absolute;transform:translate(-50%,-50%);color:#111;font-weight:700;font-size:7px;line-height:1;padding:0;cursor:pointer;z-index:3;text-shadow:0 0 1px #fff,0 0 1px #fff}
+#dwgInner .pin:hover{font-size:10px;color:#e00000}
+#dwgInner .pin.sel{font-size:11px;color:#e00000}
 #dwgInner .pin.on{color:#1565c0}
-#dwgInner .pin.on.sel{font-size:14px;color:#1565c0}
-#dwgInner .blob{position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;z-index:2;pointer-events:none;background:transparent;border:2px solid rgba(17,17,17,.5);transition:background .15s,box-shadow .15s,border-color .15s}
-#dwgInner .blob.sel{background:rgba(224,0,0,.28);border-color:#e00000;box-shadow:0 0 0 3px rgba(224,0,0,.35);animation:bpul 1s ease-in-out infinite}
-#dwgInner .blob.on{background:rgba(21,101,192,.32);border-color:#1565c0;box-shadow:0 0 0 2px rgba(21,101,192,.4);animation:none}
-#dwgInner .blob.on.sel{background:rgba(21,101,192,.44);border-color:#1565c0;box-shadow:0 0 0 3px rgba(21,101,192,.55);animation:none}
+#dwgInner .pin.on.sel{font-size:11px;color:#1565c0}
+#dwgInner .blob{position:absolute;transform:translate(-50%,-50%);width:12px;height:12px;border-radius:50%;z-index:2;pointer-events:none;background:transparent;border:1.3px solid rgba(17,17,17,.55);transition:width .12s,height .12s,background .15s,box-shadow .15s,border-color .15s}
+#dwgInner .blob.sel{width:20px;height:20px;background:rgba(224,0,0,.22);border-color:#e00000;border-width:2px;box-shadow:0 0 0 2px rgba(224,0,0,.3);animation:bpul 1s ease-in-out infinite}
+#dwgInner .blob.on{background:rgba(21,101,192,.28);border-color:#1565c0;animation:none}
+#dwgInner .blob.on.sel{width:20px;height:20px;background:rgba(21,101,192,.4);border-color:#1565c0;box-shadow:0 0 0 2px rgba(21,101,192,.5);animation:none}
 @keyframes bpul{0%,100%{opacity:.7}50%{opacity:1}}
 #dwgInner .callout{position:absolute;transform:translate(10px,-50%);background:#c0392b;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;white-space:nowrap;z-index:7;box-shadow:0 1px 5px rgba(0,0,0,.35);pointer-events:none;display:none}
 /* 記号検出の枠(advisory)。既定は淡色、選択部品に一致する記号だけ .hot で強調。 */
@@ -105,6 +106,7 @@ select{font-size:13px;padding:5px 6px;border:1px solid #bbb;border-radius:6px;ma
     <!-- 抽出後・選定前の仕様確認ゲート(計器種別/VCB操作方式など。図面に明記されず特記仕様/客先打合せで決まる) -->
     <div id="scgate"></div>
     <button class="btn" id="goSelect">② この内容でコード選定を実行</button>
+    <button class="btn sec jdwgbtn" onclick="toggleDrawing()" title="抽出した部品を図面と並べて1つずつ確認(選定前でも使えます)">📄 図面と並べて確認</button>
     <button class="btn sec" id="reset" title="前の製番の図面・結果を消して次の製番を読み込む">🔄 新しい製番（リセット）</button>
   </div>
 
@@ -114,7 +116,7 @@ select{font-size:13px;padding:5px 6px;border:1px solid #bbb;border-radius:6px;ma
   <div class="bar" id="xlsbar" style="display:none">
     <input id="xlsname" type="text" placeholder="保存ファイル名(.xlsx)" title="保存するExcelのファイル名。既定は図面名から作成。編集できます。" style="padding:8px 10px;border:1px solid #bbb;border-radius:6px;font-size:13px;min-width:230px;flex:1 1 230px">
     <button class="btn sec" id="xls">Excelで保存</button>
-    <button class="btn sec" id="dwgBtn" onclick="toggleDrawing()">📄 図面と並べて確認</button>
+    <button class="btn sec jdwgbtn" id="dwgBtn" onclick="toggleDrawing()">📄 図面と並べて確認</button>
     <button class="btn sec" onclick="newProductReset()" title="前の製番の図面・結果を消して次の製番を読み込む">🔄 新しい製番（リセット）</button>
   </div>
   <div id="out"></div>
@@ -565,27 +567,38 @@ function _dwgRevoke(){ _dwgURLs.forEach(u=>{try{URL.revokeObjectURL(u)}catch(e){
 function _buildDevList(){
   const prevLen=_dvList.length;
   _dvList=[]; let seq=0;
-  (lastData&&lastData.panels||[]).forEach((p,pi)=>(p.rows||[]).forEach((r,ri)=>{
-    if(r.load_detail||r.is_setcode||!r.name) return;
-    _dvList.push({seq:++seq,pi:pi,ri:ri,name:r.name,code:r.code||'',conf:r.conf||''});
-  }));
-  // 選定結果が変わった(機器数が変化)ときはseq採番がズレるので位置/消し込みをリセット
+  if(lastData&&lastData.panels){
+    // 選定後: 選定結果(rows)で照合
+    lastData.panels.forEach((p,pi)=>(p.rows||[]).forEach((r,ri)=>{
+      if(r.load_detail||r.is_setcode||!r.name) return;
+      _dvList.push({seq:++seq,pi:pi,ri:ri,name:r.name,code:r.code||'',conf:r.conf||''});
+    }));
+  }else if(extracted&&extracted.length){
+    // 抽出後・選定前: 抽出された部品(items)で照合(コードはまだ無い=空)
+    extracted.forEach((p,pi)=>(p.items||[]).forEach((it,ri)=>{
+      if(!it.name) return;
+      _dvList.push({seq:++seq,pi:pi,ri:ri,name:it.name,code:'',conf:it.unclear?'chk':''});
+    }));
+  }
+  // 機器数が変化したらseq採番がズレるので位置/消し込みをリセット
   if(_dvList.length!==prevLen){ _dwgPos={}; _dwgChk={}; }
 }
+// 照合ボタン(抽出後・選定後の両方にある)の文言/活性をまとめて更新
+function _jdwgBtn(txt,dis){ document.querySelectorAll('.jdwgbtn').forEach(function(b){ if(txt!=null)b.textContent=txt; if(dis!=null)b.disabled=dis; }); }
 async function toggleDrawing(){
-  let p=document.getElementById('dwgPane'); const btn=document.getElementById('dwgBtn');
-  if(p){ p.remove(); _dwgRevoke(); document.body.style.overflow=''; if(btn)btn.textContent='📄 図面と並べて確認'; return; }
-  if(!lastData){ alert('先にコード選定を実行してください。'); return; }
+  let p=document.getElementById('dwgPane');
+  if(p){ p.remove(); _dwgRevoke(); document.body.style.overflow=''; _jdwgBtn('📄 図面と並べて確認'); return; }
+  if(!lastData && !(extracted&&extracted.length)){ alert('先に「① 部品を抽出」を実行してください。'); return; }
   // 図面ソースを決定: ①端末メモリ(curFiles) ②無ければサーバ保存(再読込後も使える)
   _dwgFiles=[];
   if(curFiles&&curFiles.length){
     _dwgFiles=curFiles.map(function(f){return {name:f.name,file:f};});
   }else{
-    if(btn){btn.disabled=true;btn.textContent='図面を取得中…';}
+    _jdwgBtn('図面を取得中…',true);
     try{ const r=await fetch('/api/files'); const j=await r.json();
       if(j&&j.ok&&j.files&&j.files.length){ _dwgFiles=j.files.map(function(m){return {name:m.name,fidx:m.idx};}); }
     }catch(e){}
-    if(btn){btn.disabled=false;btn.textContent='📄 図面と並べて確認';}
+    _jdwgBtn('📄 図面と並べて確認',false);
   }
   if(!_dwgFiles.length){
     alert('図面データが見つかりません。\nお手数ですが、同じ図面をもう一度「図面をアップロード」から選び直してください。選定結果はそのまま使えます。');
@@ -621,7 +634,7 @@ async function toggleDrawing(){
      '<div id="dwgListWrap" style="flex:1 1 38%;overflow:auto;border-left:1px solid #ccc;background:#fff;max-width:420px"></div>'+
    '</div>';
   document.body.appendChild(p); document.body.style.overflow='hidden';
-  if(btn)btn.textContent='📄 図面を閉じる';
+  _jdwgBtn('📄 図面を閉じる');
   _dwgRenderList(); _dwgUpdProg(); dwgSetFile(0);
 }
 function _dwgRenderList(){
