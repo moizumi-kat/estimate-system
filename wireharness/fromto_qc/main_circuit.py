@@ -335,8 +335,14 @@ def _inv_wiring(draw_paths):
 
     for n in sorted(invs):
         _w(f'INV-{n}:E', 'BOX-ET:')
+        _w(f'ACR-{n}:E', 'BOX-ET:'); _w(f'DCR-{n}:E', 'BOX-ET:')
+        # 入力: 接触器52→ACリアクトル入力(R/S/T)
+        _w(f'52-{n}:2', f'ACR-{n}:R 下'); _w(f'52-{n}:4', f'ACR-{n}:S 下'); _w(f'52-{n}:6', f'ACR-{n}:T 下')
+        # ACリアクトル出力→INV入力(R/S/T)
         _w(f'ACR-{n}:X 下', f'INV-{n}:R'); _w(f'ACR-{n}:Y 下', f'INV-{n}:S'); _w(f'ACR-{n}:Z 下', f'INV-{n}:T')
+        # INV出力(U/V/W)→熱動51
         _w(f'INV-{n}:U', f'51-{n}:1'); _w(f'INV-{n}:V', f'51-{n}:3'); _w(f'INV-{n}:W', f'51-{n}:5')
+        # INV直流母線→DCリアクトル
         _w(f'INV-{n}:P0', f'DCR-{n}:P0 下'); _w(f'INV-{n}:PA/+', f'DCR-{n}:PA 下')
     return wires
 
