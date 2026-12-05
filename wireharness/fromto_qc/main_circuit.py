@@ -323,7 +323,7 @@ def _emu_wiring(draw_paths):
         wires.append({'from': f, 'to': t, 'circuit': '', 'phase': '', 'confidence': '要確認'})
 
     for n in sorted(units, key=lambda s: int(s)):
-        for emu in (f'EMU-{n}', f'ｴﾈﾙｷﾞｰ計測ﾕﾆｯﾄ-{n}', f'ｴﾈﾙｷﾞｰﾕﾆｯﾄ-{n}'):
+        for emu in (f'EMU-{n}', f'ｴﾈﾙｷﾞｰ計測ﾕﾆｯﾄ-{n}', f'ｴﾈﾙｷﾞｰﾕﾆｯﾄ-{n}', f'ｴﾈﾙｷﾞｰﾓﾆﾀ-{n}'):
             _w(f'{emu}:E 上', 'BOX:')   # 接地箱は全案件 device='BOX'(端子ET)で統一(手本裏取り133件・BOX-ETは皆無)
             _w(f'CP-{n}:2', f'{emu}:P1 上'); _w(f'{emu}:P1 上', f'{emu}:MA 上')
             _w(f'CP-{n}:4', f'{emu}:P2 上'); _w(f'{emu}:P2 上', f'{emu}:MB 上')
