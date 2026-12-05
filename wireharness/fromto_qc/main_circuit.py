@@ -304,6 +304,43 @@ def _emu_wiring(draw_paths):
     return wires
 
 
+def _inv_wiring(draw_paths):
+    """インバータ(東芝INV)駆動回路の標準主回路配線を生成する。
+    インバータ駆動は ACリアクトル(ACR)→INV入力(R/S/T) / INV出力(U/V/W)→熱動(51) /
+    INV直流母線(P0,PA/+)→DCリアクトル(DCR) / INV接地→接地箱 という製品仕様の固定結線。
+    手本裏取り(5-14093-2 INV113A/B/114A/B)。ACR/DCR側の端子名は機種で変化する(X/Y/Z↔U/V/W,
+    P1/P↔P0/PA)が、層A(デバイス級)は端子を畳むためINV側端子(一定)で機器対応が一致する。
+    INV機器のある盤のみ発火=他盤は空=回帰ゼロ(追加のみ=ネット併合=recall単調非減少)。
+
+    ※既存 _power_device_earth は DEVICE1 が純数字(\\d+)のINV/DCRのみ接地生成し、A/B付番(113A等)は
+    非発火だった。本関数は \\d+[A-Z]* を検出して駆動配線一式(接地含む)を生成する。"""
+    invs = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '').upper() == 'INV' and re.fullmatch(r'\d+[A-Z]*', str(a.get('DEVICE1', '') or '')):
+                invs.add(str(a['DEVICE1']))
+    if not invs:
+        return []
+    wires = []
+
+    def _w(f, t):
+        wires.append({'from': f, 'to': t, 'circuit': '', 'phase': '', 'confidence': '要確認'})
+
+    for n in sorted(invs):
+        _w(f'INV-{n}:E', 'BOX-ET:')
+        _w(f'ACR-{n}:X 下', f'INV-{n}:R'); _w(f'ACR-{n}:Y 下', f'INV-{n}:S'); _w(f'ACR-{n}:Z 下', f'INV-{n}:T')
+        _w(f'INV-{n}:U', f'51-{n}:1'); _w(f'INV-{n}:V', f'51-{n}:3'); _w(f'INV-{n}:W', f'51-{n}:5')
+        _w(f'INV-{n}:P0', f'DCR-{n}:P0 下'); _w(f'INV-{n}:PA/+', f'DCR-{n}:PA 下')
+    return wires
+
+
 # 集合母線を張る補助リレーと、その共通レール端子。
 #   86X(ロックリレー)=各回路の故障トリップ接点を共通母線に並列タップ→ブザー。レール=:5,:6。
 #   30X(RU2S集合表示リレー)=各回路の表示リレーCOM(端子1)を共通レールへ連結(5-12043 F008で裏取り)。
@@ -2026,6 +2063,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_fan_earth(draw_paths))
     # エネルギー計測ユニット(EMU4系)の標準計装配線。計測ユニットを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_emu_wiring(draw_paths))
+    # インバータ(東芝INV)駆動の標準主回路配線。INV機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
+    wires.extend(_inv_wiring(draw_paths))
     # 伝送系『増幅器』(AMP)の接地+電源母線。AMP機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_amp_wiring(draw_paths))
     # インバータ/直流リアクトル(INV/DCR)の接地→BOX。INV/DCRを持つ盤のみ発火=他盤は空=回帰ゼロ。
