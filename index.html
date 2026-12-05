@@ -555,7 +555,7 @@ let _dwgPos={};     // seq -> {file,page,x,y}  位置(AI推定・ページ移動
 let _dwgChk={};     // seq -> true  確認済み(消し込み)
 let _dwgColored=false;   // 記号着色の表示中フラグ(advisory)
 let _dwgMarkOn=false;    // 記号枠オーバーレイの表示中フラグ(対象部品だけ着色)
-let _dwgShowLabels=true; // 図面上に部品ラベルを表示(◯の隣・衝突回避)
+let _dwgLabelMode='sel'; // ラベル表示: 'sel'=選択機器のみ(既定・線の洪水を防ぐ) / 'all'=全部 / 'off'=なし
 let _dwgMarks={};        // "file:page" -> [{dev,canon,x,y,w,h,color}]  記号検出の座標(キャッシュ)
 let _dwgPlaceMode=false;  // 手で位置を置くモード(選択中の機器を図面タップで配置/修正)
 let _dwgFiles=[];   // 表示対象の図面: [{name, file?(端末メモリ), fidx?(サーバ保存)}]
@@ -605,7 +605,7 @@ async function toggleDrawing(){
      '<button id="dwgLoc" onclick="dwgLocate()" style="margin-left:6px;background:#e0a000;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">この図面の位置を自動付け(AI)</button>'+
      '<button id="dwgNext" onclick="dwgNextUnchk()" style="margin-left:6px;background:#2e7d46;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">▶ 次の未確認へ</button>'+
      '<button id="dwgPlaceBtn" onclick="dwgTogglePlace()" style="margin-left:6px;background:#6b7a8d;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">✋ 手で位置</button>'+
-     '<button id="dwgLblBtn" onclick="dwgToggleLabels()" style="margin-left:6px;background:#3d5a80;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">🏷 ラベル表示</button>'+
+     '<button id="dwgLblBtn" onclick="dwgToggleLabels()" style="margin-left:6px;background:#3d5a80;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">🏷 ラベル:選択のみ</button>'+
      '<button id="dwgSymMk" onclick="dwgSymMarks()" style="margin-left:6px;background:#00695c;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">🎯 記号を重ねる(対象だけ着色)</button>'+
      '<button id="dwgSym" onclick="dwgSymColor()" style="margin-left:6px;background:#1565c0;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">🎨 記号で着色(AI)</button>'+
      '<button onclick="toggleDrawing()" style="margin-left:auto;background:#c0504d;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">閉じる</button>'+
@@ -693,7 +693,10 @@ function _dwgDrawMarks(){
     el.onclick=function(ev){ev.stopPropagation();dwgSelDev(d.seq);};
     inner.appendChild(el);
   });
-  if(!_dwgShowLabels || !here.length) return;
+  if(_dwgLabelMode==='off' || !here.length) return;
+  // 既定(sel)=選択中の機器だけラベル表示(線の洪水を防ぐ)。all=全部。
+  var targets = (_dwgLabelMode==='all') ? here : here.filter(function(d){return d.seq===_dwgCur;});
+  if(!targets.length) return;
   // --- ラベル配置(衝突回避・%空間) ---
   var iw=inner.clientWidth||1000, ih=inner.clientHeight||1400;
   var rx=15/iw*100, ry=15/ih*100;
@@ -701,7 +704,7 @@ function _dwgDrawMarks(){
   var dirs=[[1,0],[1,-1],[1,1],[-1,0],[-1,-1],[-1,1],[0,-1],[0,1]];
   var ov=function(a,b){return !(a.x1<b.x0||b.x1<a.x0||a.y1<b.y0||b.y1<a.y0);};
   var marginY=1;
-  here.forEach(function(d){
+  targets.forEach(function(d){
     var ps=_dwgPos[d.seq]; var txt=d.seq+'. '+String(d.name||'').slice(0,16);
     var wpc=(txt.length*7.0+8)/iw*100, hpc=17/ih*100;
     var best=null;
@@ -734,11 +737,15 @@ function _dwgDrawMarks(){
     }
   });
 }
-// ラベル表示トグル
+// ラベル表示トグル: 選択のみ(既定) → 全部 → なし → …
 function dwgToggleLabels(){
-  _dwgShowLabels=!_dwgShowLabels;
+  _dwgLabelMode = (_dwgLabelMode==='sel') ? 'all' : (_dwgLabelMode==='all' ? 'off' : 'sel');
   var b=document.getElementById('dwgLblBtn');
-  if(b){ b.style.background=_dwgShowLabels?'#3d5a80':'#9aa5b1'; b.textContent=_dwgShowLabels?'🏷 ラベル表示':'🏷 ラベル非表示'; }
+  if(b){
+    var lbl={sel:'🏷 ラベル:選択のみ', all:'🏷 ラベル:全部', off:'🏷 ラベル:なし'}[_dwgLabelMode];
+    var col={sel:'#3d5a80', all:'#b06a00', off:'#9aa5b1'}[_dwgLabelMode];
+    b.textContent=lbl; b.style.background=col;
+  }
   _dwgDrawMarks();
 }
 function dwgNav(d){ const n=_dwgPage+d; if(n<0||n>=_dwgPages)return; _dwgPage=n; dwgShowPage(); }
