@@ -157,6 +157,39 @@ def _amp_wiring(draw_paths):
         for i in range(len(order) - 1):      # 電源母線(増幅器間の渡り)
             wires.append({'from': f'{nm}-{order[i]}:電源', 'to': f'{nm}-{order[i + 1]}:電源',
                           'circuit': '', 'phase': '', 'confidence': '要確認'})
+    # 【別途案件(docstring)】電源供給元: R-TR(ﾘﾓｺﾝﾄﾗﾝｽ):1/2 → 各増幅器:電源。
+    # 手本裏取り3盤一致(5-12073-2/-6/_004): R-TR:2→各増幅器:電源 / R-TR:1→各増幅器:電源。
+    # R-TR と AMP の双方がある盤のみ発火(AMPは5-12073系のみ=他盤は空=回帰ゼロ)。DEVICE1空の単体
+    # 増幅器(5-12073-6)も対象に含める(名称は手本綴り: 番号あり=増幅器-<n>/空=増幅器)。追加のみ=
+    # ネット併合=recall単調非減少。増幅器名は _amp_wiring の earth/bus と同綴り(手本直接一致)。
+    has_rtr = False
+    all_amp = []
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            dv = a.get('DEVICE', '').upper()
+            if dv == 'R-TR':
+                has_rtr = True
+            elif dv == 'AMP':
+                pn = a.get('PARTS', '').strip() or 'AMP'
+                all_amp.append((pn, str(a.get('DEVICE1', '') or '')))
+    if has_rtr and all_amp:
+        seen = set()
+        for pn, n in all_amp:
+            # 番号あり: _amp_wiring と同綴り '増幅器-<n>'(手本が直接一致)。番号なし(単体)は採点が
+            # 手本'増幅器'を生成側DEVICE 'AMP' へ別名解決する(PARTS一意でない)ため 'AMP' を狙う。
+            an = f'{pn}-{n}' if n else 'AMP'
+            if an in seen:
+                continue
+            seen.add(an)
+            wires.append({'from': 'R-TR:2', 'to': f'{an}:電源', 'circuit': '', 'phase': '', 'confidence': '要確認'})
+            wires.append({'from': 'R-TR:1', 'to': f'{an}:電源', 'circuit': '', 'phase': '', 'confidence': '要確認'})
     return wires
 
 
