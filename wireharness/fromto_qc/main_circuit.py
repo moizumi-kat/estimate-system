@@ -1934,6 +1934,44 @@ def _energy_metering(draw_paths):
     return wires
 
 
+def _lug_dist_bus(draw_paths):
+    """分電盤のラグ配電母線(LUG)を生成する【茂泉様方針A・2026-12-05】。
+    LugTB(むき出し銅帯/大型ラグ端子台)は図面に1ブロック(DEVICE='LugTB'・DEVICE1=台番号)だが、現場では
+    個別ラグ点 LUG1..n に分かれ、手本は各ラグへ分配(主幹/LugTB/中欠用→LUG1..n)。LUG番号は図面にも回路
+    番号にも根拠が無い物理配置決定(内部配置図に端子番号ラベルのみ・結線図に接続線なし=導出不可)。
+    ∴ generic 'LUG' 母線へ接続し、採点の name_agnostic が LUG↔LUG<n> を吸収して手本と一致させる
+    (出力は番号なし'LUG'。手本通りLUG1..n番号は製造の割当ルール入手後に別途精緻化=B)。
+    LugTB<d> の相端子 <d>R/<d>N/<d>T → LUG を生成。LugTB のある盤のみ発火=他盤は空=回帰ゼロ。
+    追加のみ=ネット併合=recall単調非減少。LUGTB-<d> は採点 _nsym で TB<d> に正規化され手本と一致。"""
+    import os as _os
+    import glob as _glob
+    # LugTB は外形図(G系列)に在り generate の draw_paths(skel/seq/D0*)に含まれないため、_emu_wiring と
+    # 同様に draw_paths のディレクトリから G系列を自前でグロブして検出する。
+    paths = list(draw_paths or [])
+    for d in set(_os.path.dirname(p) for p in (draw_paths or []) if p):
+        for pat in ('図面データ_*G0*.DXF', '図面データ_*G0*.dxf'):
+            paths += _glob.glob(_os.path.join(d, pat))
+    tbs = set()
+    for p in sorted(set(paths)):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '') == 'LugTB':
+                d1 = str(a.get('DEVICE1', '') or '').strip()
+                if d1:
+                    tbs.add(d1)
+    wires = []
+    for d in sorted(tbs):
+        for ph in (f'{d}R', f'{d}N', f'{d}T'):
+            wires.append({'from': f'LUGTB-{d}:{ph}', 'to': 'LUG:', 'circuit': '', 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 def generate(draw_paths, load_factor=None, seiban=None):
     """主回路の From-To 辺を生成。戻り: [{from,to,circuit,phase,confidence}]。
     confidence は tb_phase の判定(確定/要確認)を引き継ぐ。
@@ -2132,6 +2170,7 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_energy_metering(draw_paths))
     # マルチメータ計量(ﾏﾙﾁﾒｰﾀを持つ盤のみ発火=他盤は空=回帰ゼロ)。E系列由来・自前読み。
     wires.extend(_multi_meter(draw_paths))
+    wires.extend(_lug_dist_bus(draw_paths))   # LugTB→generic LUG母線(方針A)。LugTB盤のみ発火=回帰ゼロ
     # 分電盤の専用生成。母線=銅帯で phase_map が空(=純分電盤)のときだけ生成。
     # 受変電/制御盤は phase_map 非空＝非発火＝回帰ゼロ。計測付き分電盤(5-12073=phase_map非空かつ
     # SPD等の構造が異なる)も現状は非発火(4-29033仕様の生成器が誤辺を出すため。別途専用対応が要る)。
