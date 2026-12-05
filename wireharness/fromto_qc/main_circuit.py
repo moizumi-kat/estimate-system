@@ -291,7 +291,7 @@ def _emu_wiring(draw_paths):
 
     for n in sorted(units, key=lambda s: int(s)):
         for emu in (f'EMU-{n}', f'ｴﾈﾙｷﾞｰ計測ﾕﾆｯﾄ-{n}', f'ｴﾈﾙｷﾞｰﾕﾆｯﾄ-{n}'):
-            _w(f'{emu}:E 上', 'BOX-ET:')
+            _w(f'{emu}:E 上', 'BOX:')   # 接地箱は全案件 device='BOX'(端子ET)で統一(手本裏取り133件・BOX-ETは皆無)
             _w(f'CP-{n}:2', f'{emu}:P1 上'); _w(f'{emu}:P1 上', f'{emu}:MA 上')
             _w(f'CP-{n}:4', f'{emu}:P2 上'); _w(f'{emu}:P2 上', f'{emu}:MB 上')
             _w(f'CP-{n}:6', f'{emu}:P3 上')
@@ -334,8 +334,8 @@ def _inv_wiring(draw_paths):
         wires.append({'from': f, 'to': t, 'circuit': '', 'phase': '', 'confidence': '要確認'})
 
     for n in sorted(invs):
-        _w(f'INV-{n}:E', 'BOX-ET:')
-        _w(f'ACR-{n}:E', 'BOX-ET:'); _w(f'DCR-{n}:E', 'BOX-ET:')
+        _w(f'INV-{n}:E', 'BOX:')   # 接地箱は全案件 device='BOX'(端子ET)で統一(手本裏取り)
+        _w(f'ACR-{n}:E', 'BOX:'); _w(f'DCR-{n}:E', 'BOX:')
         # 入力: 接触器52→ACリアクトル入力(R/S/T)
         _w(f'52-{n}:2', f'ACR-{n}:R 下'); _w(f'52-{n}:4', f'ACR-{n}:S 下'); _w(f'52-{n}:6', f'ACR-{n}:T 下')
         # ACリアクトル出力→INV入力(R/S/T)
