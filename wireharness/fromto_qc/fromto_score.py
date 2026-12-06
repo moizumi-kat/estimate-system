@@ -629,6 +629,8 @@ _tb_ctx_cache = {}
 # デバッグ: score_production_net の欠落(present欠落/netgap)を収集する(診断用・既定OFF)。
 _COLLECT_GAPS = False
 _LAST_GAPS = []
+import os as _os_uf
+_UNITFOLD = bool(_os_uf.environ.get('UNITFOLD'))
 
 
 def _partsub(ns, pfull, dev2nets, default):
@@ -934,6 +936,26 @@ def _spd_sep_alias(na, dev2nets):
         if cand in dev2nets:
             return cand
     return na
+
+
+_UNITFOLD_HEAD = re.compile(r'^(\d+[A-Za-z]?)')
+
+
+def _unit_in_term_alias(na, term, dev2nets):
+    """現場短縮(EMU同族): 手本が device=短縮名・端子側にユニット番号を書く(例 ﾏﾙﾁ:6, MCDT:6,
+    EMU:1)一方、生成は番号をデバイス側に持つ(ﾏﾙﾁ6 / MCDT6 / EMU1)。『na が生成側に無く、
+    na+端子頭の番号が生成側に在る』時だけデバイスへ畳む=◎誤答ゼロ(生成在のみ・_spd_sep_aliasと同原理)。
+    TB等 na 自体が生成在の機器は触らない(付替えで命中を壊さない)。番号をデバイスへ吸収し端子は残余に。
+    本番ではシステムが 'ﾏﾙﾁ6' と命名するので不一致は起きない=手本照合のための計測別名。"""
+    if na in dev2nets:
+        return na, term
+    m = _UNITFOLD_HEAD.match(str(term or ''))
+    if not m:
+        return na, term
+    cand = na + m.group(1)
+    if cand in dev2nets:
+        return cand, str(term)[m.end():]
+    return na, term
 
 
 def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, name_agnostic=False):
@@ -1263,25 +1285,29 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
             if not name_agnostic:
                 na = _spd_sep_alias(na, dev2nets)
                 nb = _spd_sep_alias(nb, dev2nets)
-            xp = node_primary(na, a['term'], nb)
-            yp = node_primary(nb, b['term'], na)
+            ta, tb = a['term'], b['term']
+            if _UNITFOLD and not name_agnostic:
+                na, ta = _unit_in_term_alias(na, ta, dev2nets)
+                nb, tb = _unit_in_term_alias(nb, tb, dev2nets)
+            xp = node_primary(na, ta, nb)
+            yp = node_primary(nb, tb, na)
             if xp == yp:
                 continue
             tot += 1
-            xnets = ep_nets(na, a['term'], nb)
-            ynets = ep_nets(nb, b['term'], na)
+            xnets = ep_nets(na, ta, nb)
+            ynets = ep_nets(nb, tb, na)
             if xnets and ynets:
                 present += 1
                 if xnets & ynets:
                     hit += 1
                 elif _COLLECT_GAPS:
-                    _LAST_GAPS.append(('netgap', na, a['term'], nb, b['term']))
+                    _LAST_GAPS.append(('netgap', na, ta, nb, tb))
             elif name_agnostic and _na_rescue(na, xnets, nb, ynets):
                 # 名前除き: 同型機器が相手ネットに居る＝改名で結線が成立しうる(present+hit)。
                 present += 1
                 hit += 1
             elif _COLLECT_GAPS:
-                _LAST_GAPS.append(('present', na, a['term'], nb, b['term'],
+                _LAST_GAPS.append(('present', na, ta, nb, tb,
                                    bool(xnets), bool(ynets)))
     return {'seiban': os.path.basename(seiban_dir.rstrip('/')),
             'truth': tot, 'present': present, 'hit': hit,
