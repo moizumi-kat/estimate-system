@@ -47,6 +47,9 @@ TRACK = {'CT', 'T/U', 'T/U-IN', 'CPU', 'EMU', 'TB中継', 'LugTB', 'RRY', 'RT'}
 # 設計者により同一/別物が変わる→欠員でなく要確認(0bc-104)
 AMBIG_PAIRS = [('LugTB', 'TB中継')]
 RATING_KEYS = ('TYPE', 'CMNTJ1', 'SPEC1', 'SPEC5')
+# 同一機器型で同一の型式差がこの件数以上反復したら「作図流儀」とみて要確認に集約
+# (真の不整合は散発するという経験則。安全側=迷ったら△)。
+SYSTEMIC = 3
 
 try:
     import ezdxf
@@ -84,12 +87,39 @@ def device_key(dev, d1):
     return (a, d1)
 
 
+# 内部配置図が可変部を伏せる伏字(テンプレ型番)。これを含む側はワイルドカード扱い。
+_PLACEHOLDER = '□ロ☐■＊*×✕✖'
+
+
 def _toks(t):
-    return set(x for x in re.split(r'[-/ ]+', _nfkc(t).upper()) if x)
+    # 括弧は除去(SW-03/2E ↔ SW-03(/2E) を一致させる)
+    t = re.sub(r'[()（）]', '', _nfkc(t).upper())
+    return set(x for x in re.split(r'[-/ ]+', t) if x)
+
+
+def _ph_match(tmpl, other):
+    """tmpl に伏字(□等)があれば、伏字を .* としたパターンで other に一致するか。"""
+    if not any(c in tmpl for c in _PLACEHOLDER):
+        return None
+    t = re.sub(r'[()（）]', '', _nfkc(tmpl).upper())
+    o = re.sub(r'[()（）]', '', _nfkc(other).upper())
+    # 伏字の連続を 1 つの .* に、他はリテラルとして照合(末尾の極数等は許容)
+    pat = ''.join('.*' if c in _PLACEHOLDER else re.escape(c) for c in t)
+    pat = re.sub(r'(\.\*)+', '.*', pat)
+    return re.fullmatch(pat + r'.*', o) is not None
 
 
 def type_consistent(a, b):
-    """型式がトークン包含関係ならOK(併記型番 EMU-CT50/CT100 を吸収)。"""
+    """型式が整合すればOK。伏字(□テンプレ)はワイルドカード、括弧は無視、
+    併記型番(EMU-CT50/CT100)はトークン包含で吸収。"""
+    na, nb = _nfkc(a).upper(), _nfkc(b).upper()
+    if not na or not nb:
+        return True
+    m = _ph_match(na, nb)
+    if m is None:
+        m = _ph_match(nb, na)
+    if m is not None:
+        return m
     ta, tb = _toks(a), _toks(b)
     if not ta or not tb:
         return True
@@ -153,11 +183,27 @@ def check(panel_dir, groups=None):
         if k not in func:
             missing.append((k, '内部配置図に在り→機能図に無い'))
 
+    raw = []
     for k in set(func) | set(layout):
         byd = {n: m[k]['TYPE'] for n, m in g.items() if k in m and m[k].get('TYPE')}
         if len(byd) >= 2:
             vals = list(byd.values())
             if not all(type_consistent(vals[0], v) for v in vals[1:]):
+                raw.append((k, 'TYPE', byd))
+    # 同一機器型で同一の型式差が反復(≥SYSTEMIC)するものは作図流儀とみなし要確認へ1行集約。
+    # 単発(散発)の差は真の不整合候補として確定に残す(安全側: 迷ったら△=要確認)。
+    buckets = collections.defaultdict(list)
+    for k, rk, byd in raw:
+        sig = (k[0], tuple(sorted(byd.items())))
+        buckets[sig].append((k, byd))
+    for (dev, items_sig), members in buckets.items():
+        if len(members) >= SYSTEMIC:
+            nums = ', '.join(sorted(k[1] for k, _ in members))
+            vals = ' / '.join(f'{n}={v}' for n, v in items_sig)
+            review.append((f'{dev}(型式差×{len(members)})',
+                           f'同一型式差が{len(members)}件反復=流儀か不整合か要確認 [{vals}] 対象:{nums}'))
+        else:
+            for k, byd in members:
                 defect.append((k, 'TYPE', byd))
     return {'defect': defect, 'review': review, 'missing': missing}
 
