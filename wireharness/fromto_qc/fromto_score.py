@@ -503,9 +503,23 @@ def score_connectivity_net(seiban_dir):
 # ---- 本番生成器(harness_produce.produce)をネット採点する【②実生成一致＝本番の実力】 ----
 # ★採点はスタブ generate_edges でなく本番出力で行う(0x・茂泉様確定)。素ロケーター文字は
 #   『相手端点の盤(F/H配線シート)で一意の実機器』＋ファイルの盤で解決(歴史的手法「F盤内候補へ絞る」)。
+# T/U(計測ユニット)の端子名ゆれ。手本と図面テンプレで同一端子の呼称が違う(裏取り: 号線W1が
+# T/U:W・R-TR:ｼﾛ(白)・白-2 を結ぶ=白相。T/U-IN:N1信号/N2信号 は L11/L21=入力1/入力2 線)。
+# 白相端子: 手本'W' ↔ 図面'シロ/ｼﾛ/白'。計測入力: 手本'N1信号/N2信号' ↔ 図面'入力1/入力2'。
+_TU_TERM = {'W': 'シロ', '白': 'シロ', 'ｼﾛ': 'シロ', 'シロ': 'シロ',
+            'N1信号': '入力1', 'N2信号': '入力2'}
+
+
 def _fold_term(sym, term):
     f = _cp.function(term, sym)
-    return f if f in ('NO', 'NC') else _nterm(term)
+    if f in ('NO', 'NC'):
+        return f
+    t = _nterm(term)
+    su = str(sym).upper()
+    if 'T/U' in su or su.startswith('TU'):
+        import unicodedata as _ud
+        t = _TU_TERM.get(t, _TU_TERM.get(_ud.normalize('NFKC', t), t))
+    return t
 
 
 def _dev_panel_map(seiban_dir):
