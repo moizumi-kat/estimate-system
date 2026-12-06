@@ -904,7 +904,12 @@ _SPD_SEP_RE = re.compile(r'^SPD[・\-]?分離器(\d+)$')
 
 
 def _spd_sep_alias(na, dev2nets):
-    """手本 'SPD分離器N'(DEVICE=SPD/NO=分離器N) → 生成 'SPDN'(同一のSPD分離器)。生成在時のみ。"""
+    """手本 'SPD分離器N'(DEVICE=SPD/NO=分離器N) → 生成 'SPDN'(同一のSPD分離器)。
+    別名化は『SPD分離器N が生成側に無く、SPDN が在る』時だけ(◎誤答ゼロ・退行ゼロ)。
+    一部の盤は生成側が配置図由来で既に 'SPD分離器N' を持ち命中している→その時は触らない
+    (無条件付替えは SPDN の別ネットへ移して命中を壊す=4-29033で実測-3命中・0bc)。"""
+    if str(na) in dev2nets:
+        return na
     m = _SPD_SEP_RE.match(str(na))
     if m:
         cand = 'SPD' + m.group(1)
