@@ -1,0 +1,182 @@
+"""図面間照合（不備検知）: スケルトン・シーケンス・内部配置図を突き合わせ、
+①部品の欠員 ②機器・定格の不整合 を検出する（茂泉様方針 0bc-103/0bc-104）。
+
+本システムの目的は「手本への合わせ込み」ではなく、
+  1. 3図面（スケルトン/シーケンス/内部配置図）の不一致を『不備』として検知し設計へ差し戻す
+  2. 整合した図面に対し 1〜3人目工程を自動生成する
+の2点。本モジュールは 1 の中核（図面間照合）。
+
+出力は3区分（◎誤答ゼロ・迷ったら△）:
+  - 確定不備: 明確な不整合（同一機器の型式/容量が図で食い違う）
+  - 要確認 : 設計者により解釈が変わる曖昧案件（LugTB↔中継TB は同一/別物が設計者次第=0bc-104）
+  - OK     : 正規化後に整合
+
+名称正規化で誤検知を抑制:
+  NFKC(全半角) / 別名(分割形電流センサ↔CT, R-RY↔RRY, R-TR↔RT, エネルギー計測ユニット/増設ユニット↔EMU) /
+  DEVICE名の埋め込み番号分離(TB中継11→TB中継+11) / DEVICE1の冗長接頭除去(CT配下'CT11'→'11') /
+  併記型番(配置図'EMU-CT50/CT100'=どちらも可=トークン包含で一致)。
+
+※シート分類(GROUPS)は現状この命名系(H001-004=スケルトン/H005=シーケンス/H101-102=計測/G002=内部配置図)向けの初版。
+  他物件へは図面のタイトル欄・系列から自動分類する汎用化が次段の課題。
+"""
+import glob
+import os
+import re
+import unicodedata
+import collections
+
+DEFAULT_GROUPS = {
+    'スケルトン': ['H001', 'H002', 'H003', 'H004'],
+    'シーケンス': ['H005'],
+    '計測': ['H101', 'H102'],
+    '内部配置図': ['G002'],
+}
+ALIAS = {
+    '分割形電流センサ': 'CT', 'リモコンリレー': 'RRY', 'R-RY': 'RRY',
+    'リモコントランス': 'RT', 'R-TR': 'RT',
+    'エネルギー計測ユニット': 'EMU', 'エネルギー計測': 'EMU',
+    'エネルギー計測表にユニット': 'EMU', '増設ユニット': 'EMU',
+}
+# 機能図に出ない艤装・付属・枠・図面情報 → 照合対象外
+SKIP = {'系統情報', '分岐ブレーカ', 'ロックカバー', '機器番号', 'おめかしスポンジ',
+        '低圧クリート', '吊りボルト', 'CABLE', 'CH', 'PL', 'TBL'}
+# 内部配置図で一括表示(DEVICE1空の1個で全数)される型 → 個別の欠員照合をしない
+GROUPED_LAYOUT = {'RRY', 'T/U', 'T/U-IN', 'PL', 'RT'}
+# 個別照合する電気機器型
+TRACK = {'CT', 'T/U', 'T/U-IN', 'CPU', 'EMU', 'TB中継', 'LugTB', 'RRY', 'RT'}
+# 設計者により同一/別物が変わる→欠員でなく要確認(0bc-104)
+AMBIG_PAIRS = [('LugTB', 'TB中継')]
+RATING_KEYS = ('TYPE', 'CMNTJ1', 'SPEC1', 'SPEC5')
+
+try:
+    import ezdxf
+except Exception:  # pragma: no cover
+    ezdxf = None
+
+
+def _nfkc(s):
+    return unicodedata.normalize('NFKC', s or '').strip()
+
+
+def _alias(dev):
+    d = _nfkc(dev)
+    for k, v in ALIAS.items():
+        if d == k or d.startswith(k):
+            return v
+    return d
+
+
+def device_key(dev, d1):
+    """(機器型, 番号) に正規化。埋め込み番号分離・別名・冗長接頭除去・NFKC。"""
+    a = _alias(dev)
+    d1 = _nfkc(d1)
+    # DEVICE名末尾の埋め込み番号を基底から分離(例 'TB中継11'→基底'TB中継'・番号'11')。
+    # DEVICE1 が空なら埋め込み番号を採番に採用。'T/U' は語尾の扱いを除外。
+    m = re.match(r'^(.*?[^\d])(\d+)$', a)
+    if m and m.group(1) not in ('T/U',):
+        a = m.group(1)
+        if not d1:
+            d1 = m.group(2)
+    if a and d1.upper().startswith(a.upper()):
+        rest = d1[len(a):]
+        if rest and rest[0] in '-0123456789':
+            d1 = rest.lstrip('-')
+    return (a, d1)
+
+
+def _toks(t):
+    return set(x for x in re.split(r'[-/ ]+', _nfkc(t).upper()) if x)
+
+
+def type_consistent(a, b):
+    """型式がトークン包含関係ならOK(併記型番 EMU-CT50/CT100 を吸収)。"""
+    ta, tb = _toks(a), _toks(b)
+    if not ta or not tb:
+        return True
+    return ta <= tb or tb <= ta
+
+
+def _extract(panel_dir, sheets):
+    out = {}
+    for h in sheets:
+        for p in (glob.glob(f'{panel_dir}/図面データ_*{h}*.DXF')
+                  + glob.glob(f'{panel_dir}/図面データ_*{h}*.dxf')):
+            for i in ezdxf.readfile(p).modelspace().query('INSERT'):
+                if not i.attribs:
+                    continue
+                a = {x.dxf.tag: (x.dxf.text or '').strip() for x in i.attribs}
+                dev = _nfkc(a.get('DEVICE', ''))
+                if not dev or dev in SKIP:
+                    continue
+                if _nfkc(a.get('DEVICE1', '')) == '*':
+                    continue
+                k = device_key(dev, a.get('DEVICE1', ''))
+                out.setdefault(k, {}).update({rk: a[rk] for rk in RATING_KEYS if a.get(rk)})
+    return out
+
+
+def check(panel_dir, groups=None):
+    """panel_dir 配下の図面を照合し {defect, review, missing} を返す。"""
+    if ezdxf is None:
+        raise RuntimeError('ezdxf 未導入')
+    groups = groups or DEFAULT_GROUPS
+    g = {n: _extract(panel_dir, s) for n, s in groups.items()}
+    func = {}
+    for n in groups:
+        if n == '内部配置図':
+            continue
+        for k, v in g[n].items():
+            func.setdefault(k, {}).update(v)
+    layout = g.get('内部配置図', {})
+
+    defect, review, missing = [], [], []
+    ambig_types = {d for pair in AMBIG_PAIRS for d in pair}
+    func_amb = sorted({d for (d, _) in func if d in ambig_types})
+    lay_amb = sorted({d for (d, _) in layout if d in ambig_types})
+    if func_amb or lay_amb:
+        detail = f'機能図={func_amb or "無"} / 配置図={lay_amb or "無"}'
+        if func_amb and lay_amb:
+            review.append(('LugTB/中継TB', f'ラグ/中継端子台の名称対応を要確認({detail})'))
+        else:
+            review.append(('LugTB/中継TB', f'一方のみに存在=同一か欠員か要確認({detail})'))
+
+    for k in func:
+        dev, _ = k
+        if dev in ambig_types or dev not in TRACK or dev in GROUPED_LAYOUT:
+            continue
+        if k not in layout:
+            missing.append((k, '機能図に在り→内部配置図に無い'))
+    for k in layout:
+        dev, _ = k
+        if dev in ambig_types or dev not in TRACK or dev in GROUPED_LAYOUT:
+            continue
+        if k not in func:
+            missing.append((k, '内部配置図に在り→機能図に無い'))
+
+    for k in set(func) | set(layout):
+        byd = {n: m[k]['TYPE'] for n, m in g.items() if k in m and m[k].get('TYPE')}
+        if len(byd) >= 2:
+            vals = list(byd.values())
+            if not all(type_consistent(vals[0], v) for v in vals[1:]):
+                defect.append((k, 'TYPE', byd))
+    return {'defect': defect, 'review': review, 'missing': missing}
+
+
+def format_report(panel, res):
+    out = [f'===== {panel} 図面間照合 =====',
+           f'[確定不備:機器・定格の不整合] {len(res["defect"])}件']
+    for k, rk, byd in sorted(res['defect']):
+        out.append(f'   ★ {k[0]}-{k[1]} {rk}: {byd}')
+    out.append(f'[要確認] {len(res["review"])}件')
+    for name, why in sorted(res['review']):
+        out.append(f'   ? {name}: {why}')
+    out.append(f'[部品の欠員] {len(res["missing"])}件')
+    for k, why in sorted(res['missing']):
+        out.append(f'   × {k[0]}-{k[1]}: {why}')
+    return '\n'.join(out)
+
+
+if __name__ == '__main__':
+    import sys
+    for d in sys.argv[1:]:
+        print(format_report(os.path.basename(d.rstrip('/')), check(d)))
