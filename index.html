@@ -558,7 +558,8 @@ let _dwgChk={};     // seq -> true  確認済み(消し込み)
 let _dwgColored=false;   // 記号着色の表示中フラグ(advisory)
 let _dwgMarkOn=false;    // 記号枠オーバーレイの表示中フラグ(対象部品だけ着色)
 let _dwgLabelMode='sel'; // ラベル表示: 'sel'=選択機器のみ(既定・線の洪水を防ぐ) / 'all'=全部 / 'off'=なし
-let _dwgMarks={};        // "file:page" -> [{dev,canon,x,y,w,h,color}]  記号検出の座標(キャッシュ)
+let _dwgMarks={};        // "file:page" -> [{dev,canon,x,y,w,h,cx,cy,color}]  記号検出の座標(キャッシュ)
+let _dwgSymCal={};       // file -> {set,zoom}  記号検出の校正(セット/描画倍率)をファイル単位でキャッシュ
 let _dwgPlaceMode=false;  // 手で位置を置くモード(選択中の機器を図面タップで配置/修正)
 let _dwgFiles=[];   // 表示対象の図面: [{name, file?(端末メモリ), fidx?(サーバ保存)}]
 // 現在の図面を file(端末メモリ) か fidx(サーバ保存) でFormDataに積む
@@ -615,7 +616,7 @@ async function toggleDrawing(){
      '<button onclick="dwgNav(-1)" style="padding:4px 10px;border:0;border-radius:5px;cursor:pointer">◀</button>'+
      '<span id="dwgPg" style="font-size:12px;min-width:84px;text-align:center"></span>'+
      '<button onclick="dwgNav(1)" style="padding:4px 10px;border:0;border-radius:5px;cursor:pointer">▶</button>'+
-     '<button id="dwgLoc" onclick="dwgLocate()" style="margin-left:6px;background:#e0a000;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">この図面の位置を自動付け(AI)</button>'+
+     '<button id="dwgLoc" onclick="dwgAutoPos()" style="margin-left:6px;background:#e0a000;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">📍 この図面に自動で位置付け</button>'+
      '<button id="dwgNext" onclick="dwgNextUnchk()" style="margin-left:6px;background:#2e7d46;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">▶ 次の未確認へ</button>'+
      '<button id="dwgPlaceBtn" onclick="dwgTogglePlace()" style="margin-left:6px;background:#6b7a8d;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">✋ 手で位置</button>'+
      '<button id="dwgLblBtn" onclick="dwgToggleLabels()" style="margin-left:6px;background:#3d5a80;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">🏷 ラベル:選択のみ</button>'+
@@ -623,7 +624,7 @@ async function toggleDrawing(){
      '<button id="dwgSym" onclick="dwgSymColor()" style="margin-left:6px;background:#1565c0;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">🎨 記号で着色(AI)</button>'+
      '<button onclick="toggleDrawing()" style="margin-left:auto;background:#c0504d;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">閉じる</button>'+
    '</div>'+
-   '<div style="font-size:11px;color:#7a5c1a;background:#fffbe9;padding:5px 10px">機器を選ぶと図面上の記号と名称が<b style="color:#e00000">赤</b>に、「確認」で<b style="color:#1565c0">青</b>に変わります。<b>全部が青＝漏れなく確認完了</b>。 <b id="dwgProg" style="color:#2e7d46">確認 0 / '+_dvList.length+'</b> ／「▶次の未確認へ」で残りを順送り、「✋手で位置」ON＋機器選択＋図面タップでマーカーを正確に配置/修正できます。位置は概略(AI)なので要目視確認。</div>'+
+   '<div style="font-size:11px;color:#7a5c1a;background:#fffbe9;padding:5px 10px">機器を選ぶと図面上の記号と名称が<b style="color:#e00000">赤</b>に、「確認」で<b style="color:#1565c0">青</b>に変わります。<b>全部が青＝漏れなく確認完了</b>。 <b id="dwgProg" style="color:#2e7d46">確認 0 / '+_dvList.length+'</b> ／ 受変電(HV)は記号を自動認識して<b>正確な位置</b>に◯、2次盤の表機器は「📍自動で位置付け」でAIが配置します（「▶次の未確認へ」で順送り）。</div>'+
    '<div id="dwgSymInfo" style="display:none;font-size:11px;color:#0d47a1;background:#e8f1fb;padding:5px 10px;border-top:1px solid #c7ddf3"></div>'+
    '<div id="dwgBody" style="flex:1;display:flex;min-height:0">'+
      '<div id="dwgImgWrap" style="flex:1 1 62%;position:relative;overflow:auto;background:#e8e8e8;min-width:0">'+
@@ -763,24 +764,61 @@ function dwgToggleLabels(){
 }
 function dwgNav(d){ const n=_dwgPage+d; if(n<0||n>=_dwgPages)return; _dwgPage=n; dwgShowPage(); }
 function _dwgClearPins(){ document.querySelectorAll('#dwgInner .pin,#dwgInner .blob,#dwgInner .dlabel').forEach(e=>e.remove()); var s=document.getElementById('dwgLeads'); if(s)s.innerHTML=''; const c=document.getElementById('dwgCallout'); if(c)c.style.display='none'; }
-async function dwgLocate(){
+// 受変電(HV)の記号をOpenCVで検出し、各記号の中心(=正確な位置)をリストの該当機器に割当てる。
+// 機器種別(canon)ごとに、検出記号を左→右(x順)・リスト機器をseq順で対応付け。画素正確・APIキー不要。
+function _assignSyms(marks){
+  if(!marks||!marks.length) return 0;
+  var byCanon={};
+  marks.forEach(function(m){ var c=m.canon||_dwgCanon(m.name||m.dev||''); if(!c)return;
+    (byCanon[c]=byCanon[c]||[]).push({x:(m.cx!=null?m.cx:m.x+(m.w||0)/2),y:(m.cy!=null?m.cy:m.y+(m.h||0)/2)}); });
+  Object.keys(byCanon).forEach(function(c){ byCanon[c].sort(function(a,b){return (a.x-b.x)||(a.y-b.y);}); });
+  var devByCanon={};
+  _dvList.forEach(function(d){ var c=_dwgCanon(d.name); if(!c)return; (devByCanon[c]=devByCanon[c]||[]).push(d); });
+  var placed=0;
+  Object.keys(devByCanon).forEach(function(c){
+    var ms=byCanon[c]||[]; if(!ms.length)return;
+    var ds=devByCanon[c], n=Math.min(ms.length,ds.length);
+    for(var k=0;k<n;k++){ _dwgPos[ds[k].seq]={file:_dwgFile,page:_dwgPage,x:ms[k].x,y:ms[k].y,acc:'sym'}; placed++; }
+  });
+  return placed;
+}
+// HV記号検出→正確な◯配置。silent=true はアラートを出さない。戻り: 配置できた件数。
+async function _dwgAutoHV(silent){
+  var key=_dwgMarkKey();
+  if(!_dwgMarks[key]){
+    var fd=_dwgSrcFd(new FormData()); fd.append('page',_dwgPage);
+    var cal=_dwgSymCal[_dwgFile]; if(cal){ fd.append('set',cal.set); fd.append('zoom',cal.zoom); }  // 校正をキャッシュ再利用
+    var r=await fetch('/api/symmark',{method:'POST',body:fd}); var j=await r.json();
+    if(!j||!j.ok){ if(!silent) alert('記号検出: '+((j&&j.reason==='no_cv2')?'本番サーバにOpenCVが必要です':'この図面向けの校正が必要かもしれません')+'（抽出・選定には影響しません）'); return 0; }
+    _dwgMarks[key]=j.marks||[];
+    if(j.set&&j.set!=="default"&&(j.marks||[]).length){ _dwgSymCal[_dwgFile]={set:j.set,zoom:j.zoom}; }   // 良い校正(HVページ)のみキャッシュ
+  }
+  var placed=_assignSyms(_dwgMarks[key]);
+  _dwgDrawMarks();
+  return placed;
+}
+// メイン: この図面に自動で位置付け。①受変電HV記号=画素正確(無料) ②残り(2次盤の表機器等)=タイル分割Vision。
+async function dwgAutoPos(){
   const btn=document.getElementById('dwgLoc');
   if(!_dvList.length){ alert('機器リストがありません。'); return; }
-  if(btn){btn.disabled=true;btn.textContent='AIが位置を推定中…';}
+  if(btn){btn.disabled=true;btn.textContent='① 受変電の記号を校正・検出中…';}
+  var hv=0, ai=0;
   try{
-    // 未位置の機器のみ送る(既付与・手で置いた位置を上書きしない・Visionコスト削減)
-    const todo=_dvList.filter(d=>!_dwgPos[d.seq]);
-    if(!todo.length){ alert('未位置の機器はありません（全て位置付け済み）。残りは「✋手で位置」で微調整できます。'); if(btn){btn.disabled=false;btn.textContent='この図面の位置を自動付け(AI)';} return; }
-    const fd=_dwgSrcFd(new FormData()); fd.append('page',_dwgPage);
-    fd.append('names',JSON.stringify(todo.map(d=>({i:d.seq,name:d.name}))));
-    const r=await fetch('/api/locate',{method:'POST',body:fd}); const j=await r.json();
-    const pos=(j&&j.pos)||[];
-    // このページで特定できた機器の位置を保持(ページ移動後も残す)
-    pos.forEach(p=>{ if(_dvList.find(x=>x.seq===p.i)) _dwgPos[p.i]={file:_dwgFile,page:_dwgPage,x:p.x,y:p.y}; });
-    _dwgDrawMarks();
-    if(!pos.length) alert('この図面上で位置を特定できる機器が見つかりませんでした（別のページの可能性）。ページを切替えてお試しください。');
+    hv=await _dwgAutoHV(false);                       // ① HV記号を正確に配置(無料)
+    const todo=_dvList.filter(d=>!_dwgPos[d.seq]);    // ② 残り=2次盤の表機器・未校正記号
+    if(todo.length){
+      if(btn)btn.textContent='② 残り'+todo.length+'件をAIで位置付け中…';
+      const fd=_dwgSrcFd(new FormData()); fd.append('page',_dwgPage);
+      fd.append('names',JSON.stringify(todo.map(d=>({i:d.seq,name:d.name}))));
+      const r=await fetch('/api/locate',{method:'POST',body:fd}); const j=await r.json();   // 既定=タイル分割
+      const pos=(j&&j.pos)||[];
+      pos.forEach(p=>{ if(_dvList.find(x=>x.seq===p.i)) _dwgPos[p.i]={file:_dwgFile,page:_dwgPage,x:p.x,y:p.y,acc:'ai'}; });
+      ai=pos.length; _dwgDrawMarks();
+    }
+    var rest=_dvList.filter(d=>!_dwgPos[d.seq]).length;
+    alert('この図面に位置付けしました。\n・受変電HV記号(画素正確): '+hv+'件\n・AI(タイル分割): '+ai+'件'+(rest?('\n・この図面で未検出: '+rest+'件（別ページの可能性／表の機器は表でご確認を）'):''));
   }catch(e){ alert('位置付けに失敗しました: '+e); }
-  finally{ if(btn){btn.disabled=false;btn.textContent='この図面の位置を自動付け(AI)';} }
+  finally{ if(btn){btn.disabled=false;btn.textContent='📍 この図面に自動で位置付け';} }
 }
 // 記号で着色: サーバで記号をテンプレート照合→機器だけ色分けしたページ画像を取得して表示(advisory)。
 // 抽出・選定には一切影響しない。もう一度押すと元の図面に戻る。
@@ -836,9 +874,11 @@ async function dwgSymMarks(){
     var key=_dwgMarkKey();
     if(!_dwgMarks[key]){
       var fd=_dwgSrcFd(new FormData()); fd.append('page',_dwgPage);
+      var cal=_dwgSymCal[_dwgFile]; if(cal){ fd.append('set',cal.set); fd.append('zoom',cal.zoom); }  // 校正キャッシュ再利用
       var r=await fetch('/api/symmark',{method:'POST',body:fd}); var j=await r.json();
       if(!j||!j.ok){ alert('記号検出: '+((j&&j.reason==='no_cv2')?'本番サーバにOpenCVが必要です':'この図面向けのテンプレ校正が必要かもしれません')+'（抽出・選定には影響しません）'); return; }
       _dwgMarks[key]=j.marks||[];
+      if(j.set&&j.set!=="default"&&(j.marks||[]).length){ _dwgSymCal[_dwgFile]={set:j.set,zoom:j.zoom}; }
     }
     _dwgMarkOn=true; if(btn){btn.textContent='🎯 記号枠を消す';btn.style.background='#c0504d';}
     _dwgDrawSymMarks();

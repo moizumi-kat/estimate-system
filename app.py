@@ -4664,11 +4664,73 @@ LOCATE_PROMPT="""あなたは配電盤図面を読む専門家です。この図
 機器リスト(番号:名称):
 %s"""
 
+# タイル(切出し)用プロンプト。全図面1枚だと座標が粗くなるため、図面を分割し局所で位置を聞くと精度が上がる。
+LOCATE_TILE_PROMPT="""あなたは配電盤図面を読む専門家です。これは大きな図面の【一部を切り出した画像】です。
+下の「機器リスト」のうち、【この切り出し画像の中に実際に写っている】機器だけについて、
+この切り出し画像の左上を(0,0)・右下を(100,100)とした割合で、機器シンボル(記号)または
+その機器名ラベルの中心 (x,y) を返してください。
+・この画像に写っていない機器は出力しない(推測で置かない)。
+・端で見切れている機器は出力しない(中心が画像内にある機器だけ)。
+出力は {"pos":[{"i":番号,"x":数値,"y":数値}, ...]} のJSONのみ。
+機器リスト(番号:名称):
+%s"""
+
+def _vision_pos(png, prompt):
+    """1枚の画像(PNG bytes)に prompt を与え {"pos":[{i,x,y}]} を取り出す。失敗で例外/[]。"""
+    cli=client()
+    src={"type":"base64","media_type":"image/png","data":base64.standard_b64encode(png).decode()}
+    with cli.messages.stream(model=MODEL,max_tokens=8000,
+        messages=[{"role":"user","content":[{"type":"image","source":src},{"type":"text","text":prompt}]}]) as st:
+        msg=st.get_final_message()
+    txt="".join(b.text for b in msg.content if b.type=="text").strip()
+    txt=re.sub(r'^```(json)?|```$','',txt,flags=re.M).strip()
+    if not txt.startswith('{'):
+        m=re.search(r'\{.*\}',txt,re.S); txt=m.group(0) if m else '{"pos":[]}'
+    d=json.loads(txt); pos=d.get('pos',[]) if isinstance(d,dict) else []
+    out=[]
+    for p in pos:
+        try: out.append({'i':int(p['i']),'x':float(p['x']),'y':float(p['y'])})
+        except Exception: continue
+    return out
+
+def _page_tile_png(fn, data, idx, fx0, fy0, fx1, fy1, zoom=3.0):
+    """ページの [fx0..fx1]×[fy0..fy1](ページに対する割合)の領域だけを高解像度で描画してPNGで返す。
+    PDFは fitz の clip、画像は cv2 でクロップ。局所描画で1タイルが大きく写り、Visionの座標精度が上がる。"""
+    low=(fn or '').lower()
+    if low.endswith('.pdf'):
+        try: import fitz
+        except ImportError: return None
+        doc=fitz.open(stream=data,filetype='pdf')
+        try:
+            if idx<0 or idx>=doc.page_count: return None
+            r=doc[idx].rect; W=r.width; H=r.height
+            clip=fitz.Rect(r.x0+fx0*W, r.y0+fy0*H, r.x0+fx1*W, r.y0+fy1*H)
+            pix=doc[idx].get_pixmap(matrix=fitz.Matrix(zoom,zoom), clip=clip)
+            return pix.tobytes('png')
+        finally:
+            try: doc.close()
+            except Exception: pass
+    if low.endswith(('.png','.jpg','.jpeg')) and idx==0:
+        try:
+            import cv2, numpy as np
+            img=cv2.imdecode(np.frombuffer(data,np.uint8),cv2.IMREAD_COLOR)
+            if img is None: return None
+            H,W=img.shape[:2]
+            x0,y0,x1,y1=int(fx0*W),int(fy0*H),int(fx1*W),int(fy1*H)
+            crop=img[max(0,y0):min(H,y1), max(0,x0):min(W,x1)]
+            if crop.size==0: return None
+            if zoom and zoom!=1.0:
+                crop=cv2.resize(crop,None,fx=min(zoom,3.0),fy=min(zoom,3.0),interpolation=cv2.INTER_CUBIC)
+            ok,buf=cv2.imencode('.png',crop); return buf.tobytes() if ok else None
+        except Exception: return None
+    return None
+
 @app.route('/api/locate', methods=['POST'])
 @login_required
 def api_locate():
-    """図面ページ画像と機器名リストを渡し、各機器の概略位置をVisionで返す(advisory)。
-    抽出・選定とは独立。失敗しても pos=[] を返すだけ(既存機能に影響しない)。"""
+    """図面ページと機器名リストを渡し、各機器の位置をVisionで返す(advisory・抽出/選定とは独立)。
+    既定は『タイル分割』=図面を格子状に切出し局所で位置を聞く(1枚丸ごとより座標が正確)。
+    mode=single で従来の1枚方式。失敗しても pos=[] を返すだけ(既存機能に影響しない)。"""
     fn,data=_src_or_stored()
     if data is None: return jsonify(ok=False,pos=[])
     try: idx=int(request.form.get('page','0') or 0)
@@ -4676,26 +4738,44 @@ def api_locate():
     try: names=json.loads(request.form.get('names','[]'))
     except Exception: names=[]
     if not names: return jsonify(ok=False,pos=[])
-    png=_page_png(fn, data, idx, zoom=2)
-    if png is None: return jsonify(ok=False,pos=[])
+    mode=(request.form.get('mode','tiled') or 'tiled').strip()
     lst="\n".join('%s:%s'%(it.get('i'),str(it.get('name',''))[:60]) for it in names if it.get('name'))[:6000]
+    # --- single: 1枚丸ごと(従来) ---
+    if mode=='single':
+        png=_page_png(fn, data, idx, zoom=2)
+        if png is None: return jsonify(ok=False,pos=[])
+        try:
+            raw=_vision_pos(png, LOCATE_PROMPT%lst)
+            clean=[{'i':p['i'],'x':max(0,min(100,p['x'])),'y':max(0,min(100,p['y']))} for p in raw]
+            return jsonify(ok=True,pos=clean,mode='single')
+        except Exception as e:
+            return jsonify(ok=False,pos=[],error=str(e)[:120])
+    # --- tiled(既定): 格子に分割し各タイルで局所位置→ページ%へ写像→重複は最も中央のものを採用 ---
+    try: cols=max(1,min(4,int(request.form.get('cols','3') or 3)))
+    except Exception: cols=3
+    try: rows=max(1,min(4,int(request.form.get('rows','2') or 2)))
+    except Exception: rows=2
+    ov=0.08  # タイル境界で見切れた機器を隣タイルが拾えるよう少し重ねる
+    best={}   # i -> {x,y,margin}
     try:
-        cli=client()
-        src={"type":"base64","media_type":"image/png","data":base64.standard_b64encode(png).decode()}
-        with cli.messages.stream(model=MODEL,max_tokens=8000,
-            messages=[{"role":"user","content":[{"type":"image","source":src},{"type":"text","text":LOCATE_PROMPT%lst}]}]) as st:
-            msg=st.get_final_message()
-        txt="".join(b.text for b in msg.content if b.type=="text").strip()
-        txt=re.sub(r'^```(json)?|```$','',txt,flags=re.M).strip()
-        if not txt.startswith('{'):
-            m=re.search(r'\{.*\}',txt,re.S); txt=m.group(0) if m else '{"pos":[]}'
-        d=json.loads(txt); pos=d.get('pos',[]) if isinstance(d,dict) else []
-        clean=[]
-        for p in pos:
-            try:
-                clean.append({'i':int(p['i']),'x':max(0,min(100,float(p['x']))),'y':max(0,min(100,float(p['y'])))})
-            except Exception: continue
-        return jsonify(ok=True,pos=clean)
+        for cyi in range(rows):
+            for cxi in range(cols):
+                fx0=max(0.0, cxi/cols - ov);   fx1=min(1.0, (cxi+1)/cols + ov)
+                fy0=max(0.0, cyi/rows - ov);   fy1=min(1.0, (cyi+1)/rows + ov)
+                tpng=_page_tile_png(fn, data, idx, fx0,fy0,fx1,fy1, zoom=3.0)
+                if tpng is None: continue
+                try: raw=_vision_pos(tpng, LOCATE_TILE_PROMPT%lst)
+                except Exception: raw=[]
+                for p in raw:
+                    lx=max(0.0,min(100.0,p['x'])); ly=max(0.0,min(100.0,p['y']))
+                    px=(fx0 + (lx/100.0)*(fx1-fx0))*100.0   # タイル内%→ページ%
+                    py=(fy0 + (ly/100.0)*(fy1-fy0))*100.0
+                    margin=min(lx,100.0-lx,ly,100.0-ly)     # タイル端から遠い=中央=信頼度高
+                    cur=best.get(p['i'])
+                    if (cur is None) or (margin>cur['margin']):
+                        best[p['i']]={'x':round(px,2),'y':round(py,2),'margin':margin}
+        clean=[{'i':i,'x':v['x'],'y':v['y']} for i,v in best.items()]
+        return jsonify(ok=True,pos=clean,mode='tiled',tiles=cols*rows)
     except Exception as e:
         return jsonify(ok=False,pos=[],error=str(e)[:120])
 
@@ -4747,15 +4827,48 @@ def api_symmark():
     if data is None: return jsonify(ok=False, reason='no_file', marks=[])
     try: idx=int(request.form.get('page','0') or 0)
     except Exception: idx=0
-    png=_page_png(fn, data, idx, zoom=2)
-    if png is None: return jsonify(ok=False, reason='no_page', marks=[])
     tset=(request.form.get('set','') or '').strip()
+    try: czoom=float(request.form.get('zoom','') or 0)
+    except Exception: czoom=0.0
+    import cv2, numpy as np
+    def _render(z):
+        return _page_png(fn, data, idx, zoom=z)
     try:
-        used = tset if tset else _sd.best_set(png)
-        det = _sd.detect(png, None if (not used or used=='default') else used)
-        # 画像実寸(px)を得て %座標へ正規化(表示スケールに依存しない)
-        import cv2, numpy as np
-        arr=np.frombuffer(png,np.uint8); img=cv2.imdecode(arr,cv2.IMREAD_COLOR)
+        # 1) 校正セットの選定(未指定時): base描画で quick_set(dense)。設計事務所ごとに記号形が違うため。
+        if not tset:
+            base=_render(2.0)
+            if base is None: return jsonify(ok=False, reason='no_page', marks=[])
+            try: tset,_qs=_sd.quick_set(base)
+            except Exception: tset='default'
+        setarg=None if (not tset or tset=='default') else tset
+        # 2) 描画倍率の自動校正(未指定時): 代表テンプレ(scale1.0)の相関和がピークになる倍率を採る。
+        #    テンプレは案件ごとに切出し倍率が微妙に違い、倍率がズレると検出0になるため必須(実測: 2.08がピーク)。
+        if not czoom or czoom<1.4 or czoom>3.0:
+            reps=[]
+            try:
+                _tpls=_sd._load(setarg)['tpls']
+                for k in ('TR','LBS','SC','VCS','VCB','VT','DS'):
+                    if k in _tpls: reps.append(_tpls[k]['g'])
+                    if len(reps)>=5: break
+            except Exception: reps=[]
+            best=(2.0,-1.0)
+            if reps:
+                for i in range(11):                      # 2.00 .. 2.20 step0.02
+                    z=round(2.0+0.02*i,3); pz=_render(z)
+                    if pz is None: continue
+                    gg=cv2.imdecode(np.frombuffer(pz,np.uint8),cv2.IMREAD_COLOR)
+                    if gg is None: continue
+                    gg=cv2.cvtColor(gg,cv2.COLOR_BGR2GRAY); s=0.0
+                    for tg in reps:
+                        if tg.shape[0]<gg.shape[0] and tg.shape[1]<gg.shape[1]:
+                            s+=float(cv2.matchTemplate(gg,tg,cv2.TM_CCOEFF_NORMED).max())
+                    if s>best[1]: best=(z,s)
+            czoom=best[0]
+        # 3) 校正した倍率で検出(coarse scales=低過検出)。各記号の中心(cx,cy %)=◯の正確な位置。
+        png=_render(czoom)
+        if png is None: return jsonify(ok=False, reason='no_page', marks=[])
+        det=_sd.detect(png, setarg)
+        img=cv2.imdecode(np.frombuffer(png,np.uint8),cv2.IMREAD_COLOR)
         H,W = (img.shape[0],img.shape[1]) if img is not None else (0,0)
         marks=[]
         for d in det:
@@ -4764,8 +4877,9 @@ def api_symmark():
             marks.append({'dev':d['dev'],'name':d['name'],'canon':(_dev_canon(d['dev']) or ''),
                 'x':round(100.0*x/W,2),'y':round(100.0*y/H,2),
                 'w':round(100.0*w/W,2),'h':round(100.0*h/H,2),
+                'cx':round(100.0*(x+w/2.0)/W,2),'cy':round(100.0*(y+h/2.0)/H,2),
                 'color':d['color'],'score':d['score']})
-        return jsonify(ok=True, set=used, marks=marks, sets=_sd.list_sets())
+        return jsonify(ok=True, set=(tset or 'default'), zoom=czoom, marks=marks, sets=_sd.list_sets())
     except Exception as e:
         return jsonify(ok=False, reason='error', marks=[], msg=str(e)[:120])
 

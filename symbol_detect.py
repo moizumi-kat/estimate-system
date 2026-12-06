@@ -284,7 +284,7 @@ def best_set(png_bytes, hi_th=0.85):
         return 'default'
 
 
-def quick_set(png_bytes, scales=(0.9, 1.0, 1.1)):
+def quick_set(png_bytes, scales=(0.85, 0.92, 1.0, 1.08, 1.15)):
     """best_set の高速版: 各セットの代表テンプレ(TR優先・無ければ最初の1種)だけを数スケール照合し、
     最も高いスコアのセット名とスコアを返す。多ページ走査で「どのページが受変電単線図か/どのセットか」を
     安く当てるために使う(全機種を回す best_set/detect は重いため)。戻り: (set名, best_score)。"""
