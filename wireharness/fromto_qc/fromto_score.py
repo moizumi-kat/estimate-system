@@ -900,6 +900,19 @@ def _is_lug(sym):
     return bool(re.fullmatch(r'LUG-?\d*', s))
 
 
+_SPD_SEP_RE = re.compile(r'^SPD[・\-]?分離器(\d+)$')
+
+
+def _spd_sep_alias(na, dev2nets):
+    """手本 'SPD分離器N'(DEVICE=SPD/NO=分離器N) → 生成 'SPDN'(同一のSPD分離器)。生成在時のみ。"""
+    m = _SPD_SEP_RE.match(str(na))
+    if m:
+        cand = 'SPD' + m.group(1)
+        if cand in dev2nets:
+            return cand
+    return na
+
+
 def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, name_agnostic=False):
     """【本番採点＝②実生成一致】本番 produce() 出力をネット単位で採点。場外ケーブル(R-F/L-F)は対象外。
     素ロケーター文字は相手端点の盤(無ければファイルの盤)で一意の実機器へ解決。
@@ -1220,6 +1233,13 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
                 na = _partsub(rna, _pfull, dev2nets, na)
             if nb not in dev2nets and not nb.upper().startswith('TB'):
                 nb = _partsub(rnb, _pfull, dev2nets, nb)
+            # 【2026-12 item③】SPD分離器N↔SPDN: 手本は DEVICE='SPD'/NO='分離器N' と書く(採点で
+            # 'SPD分離器N')。図面/生成は同一機器を 'SPD'/'SPD・分離器'(=SPDN)で持つ。生成側に 'SPDN'
+            # が在るときのみ別名化(◎誤答ゼロ・生成在のみ)。name_agnostic 診断は 0bc-93 の退行回避で
+            # 従来どおり不適用(公式②=name_agnostic Falseにのみ効かせる)。
+            if not name_agnostic:
+                na = _spd_sep_alias(na, dev2nets)
+                nb = _spd_sep_alias(nb, dev2nets)
             xp = node_primary(na, a['term'], nb)
             yp = node_primary(nb, b['term'], na)
             if xp == yp:
