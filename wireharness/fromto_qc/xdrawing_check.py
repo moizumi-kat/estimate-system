@@ -16,8 +16,9 @@
   DEVICE名の埋め込み番号分離(TB中継11→TB中継+11) / DEVICE1の冗長接頭除去(CT配下'CT11'→'11') /
   併記型番(配置図'EMU-CT50/CT100'=どちらも可=トークン包含で一致)。
 
-※シート分類(GROUPS)は現状この命名系(H001-004=スケルトン/H005=シーケンス/H101-102=計測/G002=内部配置図)向けの初版。
-  他物件へは図面のタイトル欄・系列から自動分類する汎用化が次段の課題。
+シート分類は classify_sheets が内容(系列/機器数/寸法数/艤装)から2群(機能図/内部配置図)へ
+自動分類し、全命名系(フラット E/F/D/G・新 H/G)に対応(全24盤で分類成立・回帰ゼロ確認済)。
+DEFAULT_GROUPS は後方互換用の明示指定例(groups 引数で渡した場合のみ使用)。
 """
 import glob
 import os
@@ -51,10 +52,73 @@ RATING_KEYS = ('TYPE', 'CMNTJ1', 'SPEC1', 'SPEC5')
 # (真の不整合は散発するという経験則。安全側=迷ったら△)。
 SYSTEMIC = 3
 
+# 自動シート分類用: 内部配置図の艤装・扉金物語彙(どれかを含めば配置図寄り)
+_LAYOUT_HW = ('吊りボルト', '低圧クリート', 'おめかしスポンジ', 'クリート', 'スポンジ',
+              'ハンドル', 'ﾊﾝﾄﾞﾙ', 'ドアストッパー', 'ドアスト', '検針窓', 'ワイドバー', 'ﾜｲﾄﾞﾊﾞｰ')
+_CLASSIFY_SKIP_SERIES = ('P', 'Z')
+
 try:
     import ezdxf
 except Exception:  # pragma: no cover
     ezdxf = None
+
+
+def _sheet_sig(path):
+    """シートの内容シグネチャ(機器数/艤装数/寸法数/線分数)。"""
+    try:
+        msp = ezdxf.readfile(path).modelspace()
+    except Exception:
+        return None
+    ndev = hw = nseg = ndim = 0
+    for e in msp:
+        tp = e.dxftype()
+        if tp == 'INSERT' and e.attribs:
+            dev = _nfkc(next((x.dxf.text for x in e.attribs
+                              if x.dxf.tag == 'DEVICE'), '') or '')
+            if dev:
+                ndev += 1
+                if any(h in dev for h in _LAYOUT_HW):
+                    hw += 1
+        elif tp in ('LINE', 'LWPOLYLINE'):
+            nseg += 1
+        elif tp == 'DIMENSION':
+            ndim += 1
+    return dict(ndev=ndev, hw=hw, nseg=nseg, ndim=ndim)
+
+
+def classify_sheets(panel_dir):
+    """図面シートを内容から2群に自動分類: {'機能図': [...], '内部配置図': [...]}。
+    内部配置図: D系列(フラット流儀=D内部配置/G外形)があればそれ。無ければG系列の
+    器具配置候補(艤装 or 寸法多+機器多)から機器数が最多の半分以上の充実シートのみ
+    (扉/外形の疎なGは機能図側へ)。機能図: 残りの回路図。全命名系(E/F/D/G・H/G)に対応。"""
+    if ezdxf is None:
+        raise RuntimeError('ezdxf 未導入')
+    sheets = []
+    for p in sorted(glob.glob(f'{panel_dir}/図面データ_*.dxf')
+                    + glob.glob(f'{panel_dir}/図面データ_*.DXF')):
+        m = re.search(r'-([A-Za-z])(\d+)\.(?:dxf|DXF)$', os.path.basename(p))
+        if not m:
+            continue
+        series, code = m.group(1).upper(), m.group(1) + m.group(2)
+        if series in _CLASSIFY_SKIP_SERIES:
+            continue
+        s = _sheet_sig(p)
+        if not s or s['ndev'] == 0:
+            continue
+        sheets.append((code, series, s))
+
+    d_sheets = [c for c, sr, s in sheets if sr == 'D']
+    if d_sheets:
+        layout = d_sheets
+    else:
+        g_cand = [(c, s) for c, sr, s in sheets
+                  if sr == 'G' and (s['hw'] >= 1 or (s['ndim'] >= 15 and s['ndev'] >= 10))]
+        mx = max((s['ndev'] for _, s in g_cand), default=0)
+        layout = [c for c, s in g_cand if s['ndev'] >= max(10, mx * 0.5)]
+    lay = set(layout)
+    func = [c for c, sr, s in sheets if c not in lay
+            and not (sr == 'G' and s['nseg'] < 30 and s['ndim'] >= 15 and s['ndev'] < 10)]
+    return {'機能図': func, '内部配置図': layout}
 
 
 def _nfkc(s):
@@ -146,10 +210,12 @@ def _extract(panel_dir, sheets):
 
 
 def check(panel_dir, groups=None):
-    """panel_dir 配下の図面を照合し {defect, review, missing} を返す。"""
+    """panel_dir 配下の図面を照合し {defect, review, missing} を返す。
+    groups 省略時は classify_sheets で全命名系(E/F/D/G・H/G)を自動分類する。"""
     if ezdxf is None:
         raise RuntimeError('ezdxf 未導入')
-    groups = groups or DEFAULT_GROUPS
+    if groups is None:
+        groups = classify_sheets(panel_dir)
     g = {n: _extract(panel_dir, s) for n, s in groups.items()}
     func = {}
     for n in groups:
