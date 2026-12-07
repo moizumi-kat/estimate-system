@@ -560,6 +560,7 @@ let _dwgMarkOn=false;    // 記号枠オーバーレイの表示中フラグ(対
 let _dwgLabelMode='sel'; // ラベル表示: 'sel'=選択機器のみ(既定・線の洪水を防ぐ) / 'all'=全部 / 'off'=なし
 let _dwgMarks={};        // "file:page" -> [{dev,canon,x,y,w,h,cx,cy,color}]  記号検出の座標(キャッシュ)
 let _dwgSymCal={};       // file -> {set,zoom}  記号検出の校正(セット/描画倍率)をファイル単位でキャッシュ
+let _dwgShort={};        // seq -> 短い英字ラベル(TR1/VCB/LBS2… / 種別不明は番号)
 let _dwgPlaceMode=false;  // 手で位置を置くモード(選択中の機器を図面タップで配置/修正)
 let _dwgFiles=[];   // 表示対象の図面: [{name, file?(端末メモリ), fidx?(サーバ保存)}]
 // 現在の図面を file(端末メモリ) か fidx(サーバ保存) でFormDataに積む
@@ -583,6 +584,15 @@ function _buildDevList(){
   }
   // 機器数が変化したらseq採番がズレるので位置/消し込みをリセット
   if(_dvList.length!==prevLen){ _dwgPos={}; _dwgChk={}; }
+  _buildShortLabels();
+}
+// 図面上の短い英字ラベル: 種別コード+連番(TR1/VCB/LBS2…)。種別不明(2次盤の表機器等)は番号。
+function _buildShortLabels(){
+  _dwgShort={}; var cnt={}, tot={};
+  _dvList.forEach(function(d){ var c=_dwgCanon(d.name); if(c)tot[c]=(tot[c]||0)+1; });
+  _dvList.forEach(function(d){ var c=_dwgCanon(d.name);
+    if(c){ cnt[c]=(cnt[c]||0)+1; _dwgShort[d.seq]=c+(tot[c]>1?cnt[c]:''); }
+    else { _dwgShort[d.seq]=String(d.seq); } });
 }
 // 照合ボタン(抽出後・選定後の両方にある)の文言/活性をまとめて更新
 function _jdwgBtn(txt,dis){ document.querySelectorAll('.jdwgbtn').forEach(function(b){ if(txt!=null)b.textContent=txt; if(dis!=null)b.disabled=dis; }); }
@@ -719,7 +729,7 @@ function _dwgDrawMarks(){
   var ov=function(a,b){return !(a.x1<b.x0||b.x1<a.x0||a.y1<b.y0||b.y1<a.y0);};
   var marginY=1;
   targets.forEach(function(d){
-    var ps=_dwgPos[d.seq]; var txt=d.seq+'. '+String(d.name||'').slice(0,16);
+    var ps=_dwgPos[d.seq]; var txt=_dwgShort[d.seq]||String(d.seq);
     var wpc=(txt.length*7.0+8)/iw*100, hpc=17/ih*100;
     var best=null;
     var dists=[16,28,44,64,90,120];
