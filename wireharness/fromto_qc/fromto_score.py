@@ -18,6 +18,7 @@ import collections
 import glob
 import os
 import re
+import unicodedata as _ud
 
 import ezdxf
 
@@ -251,7 +252,10 @@ def _main_breaker_alias(seiban_dir):
 
 
 def _nterm(t):
-    s = re.sub(r'\s+', '', str(t or '')).upper()
+    # 【2026-12 全角/半角正規化】CT二次 手本'ｋ'/'ｌ'(全角)↔システム'K'/'L'(半角) 等。NFKCで統一。
+    # 全角数字/記号も半角化。カタカナ(シロ等)は変化しても手本/本番で同一に畳むだけ=緩和のみ・回帰ゼロ。
+    s = _ud.normalize('NFKC', str(t or ''))
+    s = re.sub(r'\s+', '', s).upper()
     # 端子番号の位置記述(上/下/左/右＝同一端子の上下段・製造位置)は畳む。手本'2_下'↔本番'2'。
     s = re.sub(r'[_\-]?[上下左右]+$', '', s)
     # 【2026-12 表記正規化】本番 _opt_bracket の括弧注記(茂泉様確定=製造任意/要確認の印・出力では保持)
