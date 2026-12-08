@@ -1129,6 +1129,14 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
             if len(_cmb) > 1:
                 for c in _cmb:
                     out |= node2net.get((c, ft_), set())
+        if not out and '.' in ft_:
+            # 端子側の渡り連結名(例 ELCB:ALc.AXc=ALc接点とAXc接点を渡りで直結し集合警報母線へ)。
+            # 各成分が文字を含む連結のみ分割する(No.1等の略記=数字のみ成分を含むものは除外)。渡り＝
+            # 同ネットなので構成端子ノードを合算。緩和のみ＝単調非減少＝回帰ゼロ(◎誤答ゼロ)。
+            parts = ft_.split('.')
+            if len(parts) > 1 and all(p and re.search(r'[A-Z]', p) for p in parts):
+                for p in parts:
+                    out |= node2net.get((ns, p), set())
         return out
     # 名前除き採点用: 各ネットに居る機器の型集合(同型が同ネットに居れば改名で結線が成立しうる)。
     _net_types = []
