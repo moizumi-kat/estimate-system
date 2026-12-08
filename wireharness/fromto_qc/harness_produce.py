@@ -318,7 +318,29 @@ def defect_report_md(result, orphan_limit=40):
             L.append(f"| … | | 他 {len(orphans) - orphan_limit} 件（件数が多い＝図面が密／全体レビュー推奨） | |")
     else:
         L.append("（なし）")
-    L += ["", f"（自動検出 不備{len(defects)}件・孤立端子{len(orphans)}件）"]
+    # C. 前工程「図面完成化」= 端子名が属性でなく別TEXTで描かれた機器の自動補完結果。
+    #    masters_dir 指定(前工程ON)で produce した時のみ付す。
+    comp = result.get('completion')
+    comp_defects = (comp or {}).get('defects', [])
+    if comp is not None:
+        L += ["", f"## C. 端子名が図面の属性に未記入＝別TEXTのみ（要記入・{len(comp_defects)}件）", "",
+              f"※ 前工程「図面完成化」で、端子名が端子属性でなく“別TEXT”で描かれた機器を自動補完しました"
+              f"（確信できた {comp.get('written', 0)} 端子を属性へ記入し永久保存版マスタを作成）。",
+              "下記は端子マーカーはあるが近くに読み取れるTEXTが無く自動記入できなかった端子です。"
+              "端子名を端子の属性欄（または端子直近の明確なTEXT）で記載してください。"]
+        if comp_defects:
+            L += ["", "| # | シート | 機器 | 位置 |", "|---|---|---|---|"]
+            for i, d in enumerate(comp_defects[:orphan_limit], 1):
+                p = d.get('pos', ('', ''))
+                L.append(f"| {i} | {d.get('sheet', '')} | {d.get('sym', '')} | ({p[0]},{p[1]}) |")
+            if len(comp_defects) > orphan_limit:
+                L.append(f"| … | | 他 {len(comp_defects) - orphan_limit} 件 | |")
+        else:
+            L.append("（なし＝対象機器の全端子を自動記入できました）")
+    tail = f"（自動検出 不備{len(defects)}件・孤立端子{len(orphans)}件"
+    if comp is not None:
+        tail += f"・端子名未記入{len(comp_defects)}件（完成化で{comp.get('written', 0)}端子を自動記入）"
+    L += ["", tail + "）"]
     return '\n'.join(L)
 
 
