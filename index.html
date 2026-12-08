@@ -733,7 +733,7 @@ function _dwgDrawMarks(){
     var ps=_dwgPos[d.seq]; var txt=_dwgShort[d.seq]||String(d.seq);
     var wpc=(txt.length*5.6+2)/iw*100, hpc=12/ih*100;
     var best=null;
-    var dists=[16,28,44,64,90,120];
+    var dists=[7,13,22,36,56,84];   // ◯のすぐ近くから配置(関係を近接で示す)
     for(var di=0; di<dists.length && !best; di++){ for(var k=0;k<dirs.length;k++){
       var dd=dirs[k]; var ax=ps.x+dd[0]*(dists[di]/iw*100), ay=ps.y+dd[1]*(dists[di]/ih*100);
       var lx=dd[0]>=0?ax:ax-wpc, ly=ay-hpc/2;
@@ -752,12 +752,12 @@ function _dwgDrawMarks(){
     lab.onclick=function(ev){ev.stopPropagation();dwgSelDev(d.seq);};
     inner.appendChild(lab);
     var cx=best.lx+wpc/2, cy=best.ly+hpc/2, dd2=Math.hypot(cx-ps.x,cy-ps.y);
-    if(dd2>Math.max(wpc,1.5)){
+    if(dd2>1){   // ◯とラベルを常に細線でつなぐ(関係を明示)
       var ln=document.createElementNS('http://www.w3.org/2000/svg','line');
       ln.setAttribute('x1',ps.x); ln.setAttribute('y1',ps.y);
       ln.setAttribute('x2', cx>ps.x?best.lx:best.lx+wpc); ln.setAttribute('y2',cy);
       ln.setAttribute('stroke', _dwgChk[d.seq]?'#1565c0':(_dwgCur===d.seq?'#e00000':'#8a8a8a'));
-      ln.setAttribute('stroke-width','1'); ln.setAttribute('vector-effect','non-scaling-stroke'); ln.setAttribute('opacity','0.7');
+      ln.setAttribute('stroke-width','1'); ln.setAttribute('vector-effect','non-scaling-stroke'); ln.setAttribute('opacity','0.85');
       svg.appendChild(ln);
     }
   });
