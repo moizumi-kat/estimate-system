@@ -266,6 +266,21 @@ def _nterm(t):
     return s
 
 
+def _split_combo(ns):
+    """手本の渡り連結名 '<機器><N>.<M>…'→構成機器 ['<機器><N>','<機器><M>',…]。
+    集合警報の共通母線(ALc/ALa)等で、隣接2台を渡り(つなぎ)で直結した端点を『番号連結』で1語化する手本の
+    省略記法。例 'MCCB104.105'(104と105のALcを渡り=1-12188_133で裏取り)→['MCCB104','MCCB105']。
+    _nsym後のダッシュ無し形('MCCB104.105')・ダッシュ付き('MCCB-104.105')双方に対応(prefix+各番号)。
+    渡り=直結で同ネットなので、採点でどちらかが相手と同ネットなら一致とみなせる(緩和のみ=単調非減少=回帰ゼロ)。
+    非該当は [ns]。"""
+    m = re.match(r'^(.*?)(\d+)((?:\.\d+)+)$', str(ns))
+    if not m:
+        return [ns]
+    pre, first, tail = m.group(1), m.group(2), m.group(3)
+    nums = [first] + [n for n in tail.split('.') if n]
+    return [pre + n for n in nums]
+
+
 def _nedge(a_sym, a_t, b_sym, b_t, lmap):
     return frozenset(((_nsym(a_sym, lmap), _nterm(a_t)), (_nsym(b_sym, lmap), _nterm(b_t))))
 
@@ -1075,6 +1090,14 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
             dn_ = set(dev2nets.get(_dev_resolve(ns), set()))
             if dn_:
                 return dn_
+            # 渡り連結名(例 MCCB104.105)は構成機器の出現ネットを合算(どちらかが相手と同ネットで一致)。
+            _cmb = _split_combo(ns)
+            if len(_cmb) > 1:
+                dnc = set()
+                for c in _cmb:
+                    dnc |= dev2nets.get(c, set())
+                if dnc:
+                    return dnc
             # 未解決の素ロケーター1文字は、その候補機器が全て本番生成済なら出現(被覆)として数える。
             # 文字→実機器の一意化が号線/相手回路で付かなかった残りでも、実機器はDCT地図の候補いずれか
             # ＝必ず生成済の実機器なので『両端点とも本番に在る(出現率)』の意味で present。ただし番号ネット
@@ -1088,7 +1111,14 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
                         _LET_NONCE[0] += 1
                         return {('LET', su, _LET_NONCE[0])}   # 毎回一意＝如何なる相手とも不一致(hit不変)
             return dn_
-        return set(node2net.get((ns, ft_), set()))
+        out = set(node2net.get((ns, ft_), set()))
+        if not out:
+            # 渡り連結名(例 MCCB104.105:ALc)は構成機器の同端子ノードを合算(渡り=同ネット)。
+            _cmb = _split_combo(ns)
+            if len(_cmb) > 1:
+                for c in _cmb:
+                    out |= node2net.get((c, ft_), set())
+        return out
     # 名前除き採点用: 各ネットに居る機器の型集合(同型が同ネットに居れば改名で結線が成立しうる)。
     _net_types = []
     if name_agnostic:
