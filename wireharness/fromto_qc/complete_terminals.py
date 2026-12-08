@@ -16,7 +16,9 @@ TB属性も持たない)について、TEXT→端子マーカー(SYM円)の1対1
 する(トレーサ本体は不変)。
 """
 import re
+import os
 import math
+import shutil
 import ezdxf
 
 _NUM = re.compile(r'^-?\d+(\.\d+)?$')
@@ -136,3 +138,32 @@ def complete_dxf(in_path, out_path):
             defects.append({'sym': plan['sym'], 'pos': plan['pos'], 'local': (dx, dy)})
     doc.saveas(out_path)
     return {'written': written, 'defects': defects}
+
+
+def complete_drawings(paths, out_dir, sheet_label=None):
+    """前工程「図面完成化」ステージ。paths の各DXFを完成化して out_dir に保存し、完成版パスの
+    リストと集計を返す。DXF以外・完成化不要の図面もそのままコピーして完成版を揃える。
+    戻り: {'paths':[完成版パス...], 'written':[...], 'defects':[{sheet,sym,pos}...]}。
+    completed(完成版=永久保存版マスタ)を out_dir に生成。既存挙動は変えない独立ステージ。"""
+    os.makedirs(out_dir, exist_ok=True)
+    comp_paths = []
+    written = []
+    defects = []
+    for p in paths:
+        if not p:
+            continue
+        bn = os.path.basename(p)
+        outp = os.path.join(out_dir, bn)
+        if re.search(r'\.(dxf|DXF)$', bn):
+            try:
+                r = complete_dxf(p, outp)
+                written += r['written']
+                sheet = sheet_label or bn
+                for d in r['defects']:
+                    defects.append({'sheet': sheet, 'sym': d['sym'], 'pos': d['pos']})
+            except Exception:
+                shutil.copy(p, outp)
+        else:
+            shutil.copy(p, outp)
+        comp_paths.append(outp)
+    return {'paths': comp_paths, 'written': written, 'defects': defects}

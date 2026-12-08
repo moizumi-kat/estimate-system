@@ -211,16 +211,36 @@ def _main_circuit_rows(seq_paths, skel_paths, seiban):
     return rows
 
 
-def produce(seq_paths, skel_paths=None, seiban='', layout_path=None, strict=True):
+def produce(seq_paths, skel_paths=None, seiban='', layout_path=None, strict=True,
+            masters_dir=None):
     """本番フロー本体。図面のみでハーネスシートを生成する。
     strict=True: 不備が1件でもあれば最終シートは保留し、不備＋修正案を提示(参考シートは付す)。
     strict=False: 不備を併記しつつシートも出す(現場判断用)。
+    masters_dir: 指定時のみ前工程「図面完成化」を実行(既定None=従来と完全同一=回帰ゼロ)。
+      端子名が別TEXTで描かれデータ欄が空の機器(INV/R-RY/計測ユニット等)を、SYM円↔最近傍
+      TEXTの1対1マッチングで端子属性(TB/TERMINAL)へ書き込んだ『完成版DXF(永久保存版マスタ)』
+      を masters_dir に生成し、以降の生成は完成版で行う。確信分のみ書込・曖昧は不備(差戻し)。
     戻り: {
       'seiban', 'status': 'ok'|'has_defects',
       'defects': [...修正案付き...], 'external',
       'sheet': [ハーネス行...](status=ok、または strict=False の参考),
+      'completion': {'written':n,'defects':[...]} (masters_dir指定時),
       'summary'
     }"""
+    completion = None
+    if masters_dir:
+        from . import complete_terminals as _ct
+        _c = _ct.complete_drawings(list(seq_paths), masters_dir, sheet_label=None)
+        seq_paths = _c['paths']
+        if skel_paths:
+            _s = _ct.complete_drawings(list(skel_paths), masters_dir, sheet_label=None)
+            skel_paths = _s['paths']
+            _c['written'] += _s['written']
+            _c['defects'] += _s['defects']
+        if layout_path:
+            _l = _ct.complete_drawings([layout_path], masters_dir, sheet_label=None)
+            layout_path = _l['paths'][0] if _l['paths'] else layout_path
+        completion = {'written': len(_c['written']), 'defects': _c['defects']}
     da = analyze_defects(seq_paths, skel_paths=skel_paths, seiban=seiban, layout_path=layout_path)
     sheet = harness_sheet.build_sheet(seq_paths, skel_paths=skel_paths, seiban=seiban)
     # 主回路ハーネス線(LUG→遮断器→TB・接地)を追加(トレーサは単線図の相別配線を出せない＝
@@ -247,6 +267,10 @@ def produce(seq_paths, skel_paths=None, seiban='', layout_path=None, strict=True
            'summary': {**da['summary'], '生成号線': len(sheet), '生成渡り(電線)': n_wires,
                        '端子要確認': n_confirm,
                        '判定': ('不備なし→出力' if status == 'ok' else '不備あり→修正案を提示')}}
+    if completion is not None:
+        out['completion'] = completion
+        out['summary']['図面完成化_書込端子'] = completion['written']
+        out['summary']['図面完成化_不備(差戻し)'] = len(completion['defects'])
     if status == 'ok' or not strict:
         out['sheet'] = sheet
     else:
