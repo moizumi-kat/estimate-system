@@ -273,7 +273,18 @@ def _split_combo(ns):
     _nsym後のダッシュ無し形('MCCB104.105')・ダッシュ付き('MCCB-104.105')双方に対応(prefix+各番号)。
     渡り=直結で同ネットなので、採点でどちらかが相手と同ネットなら一致とみなせる(緩和のみ=単調非減少=回帰ゼロ)。
     非該当は [ns]。"""
-    m = re.match(r'^(.*?)(\d+)((?:\.\d+)+)$', str(ns))
+    s = str(ns)
+    # 混在機種型(別機種の渡り): 'MCCB.ELCB303.304'(=MCCB-303+ELCB-304)。機種.機種 と 数字.数字 が
+    # 個数一致の時だけ zip(安全)。個数不一致(MCB.ELB/19.21.23 等)は曖昧=スキップ(◎誤答ゼロ)。
+    m = re.match(r'^([A-Za-z]+(?:\.[A-Za-z]+)+)(\d+(?:\.\d+)+)$', s)
+    if m:
+        devs = m.group(1).split('.')
+        nums = m.group(2).split('.')
+        if len(devs) == len(nums):
+            return [d + n for d, n in zip(devs, nums)]
+        return [ns]
+    # 同一機種・数値連結: 'MCCB104.105' / '86X101.102'(prefixは86X等の数字入りも可)。
+    m = re.match(r'^(.*?)(\d+)((?:\.\d+)+)$', s)
     if not m:
         return [ns]
     pre, first, tail = m.group(1), m.group(2), m.group(3)
