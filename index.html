@@ -229,7 +229,8 @@ $('goExtract').onclick=async()=>{
     _jobSave(jid,curFiles.length);   // 画面が消えても復帰できるようジョブIDを保存
     const d=await pollJob(jid,curFiles.length);
     if(d===null)return;              // 中止
-    _jobClear();
+    // ジョブは消さない: 抽出完了後に別アプリ→戻る(再読込)でも結果を復元できるようにする。
+    // 選定が完了した時点で _jobClear()(選定結果は/api/lastに保存されるため)。
     extracted=d.panels;idle();showStop(false);
     renderExtracted(d);
     $('confirm').classList.add('show');
@@ -305,6 +306,7 @@ $('goSelect').onclick=async()=>{
     const d=await r.json();
     if(!r.ok)throw new Error(d.error||'選定に失敗しました');
     lastData=d;idle();showStop(false);render(d,'all');$('xlsbar').style.display='flex';_restoreGuardClear();
+    _jobClear();   // 選定完了=以後は選定結果(/api/last)を復元する。抽出ジョブ復元は役割を終える。
   }catch(e){
     if(e.name==='AbortError')return;
     fail(e.message);
@@ -1312,8 +1314,15 @@ function _loadGuard(){
 function _loadGuardReset(){ try{ sessionStorage.removeItem('load_hist'); }catch(e){} }
 // 入口: 連続再読込(クラッシュループ)なら安全モード、通常は自動復元
 function restoreState(){
-  if(_loadGuard()){ _safeRecoveryButton(); }
-  else{ _doRestore(); }
+  var tripped=_loadGuard();
+  var job=_jobGet();
+  var hasJob=job&&job.jid&&(Date.now()-(job.ts||0)<30*60*1000);
+  // 実行中/完了の抽出は、別アプリ→戻る(再読込)でも必ず自動で復帰させる。
+  // 進捗/抽出表示は軽いのでクラッシュ痕・連続再読込でも落ちない=「抽出が止まる/画面が消える」を防ぐ。
+  if(hasJob){ _doRestore(); return; }
+  if(job) _jobClear();
+  // 実行中ジョブが無い(=選定結果の復元)時のみ、連続再読込の安全モードを適用。
+  if(tripped){ _safeRecoveryButton(); } else { _doRestore(); }
 }
 // 安全モード: 自動では一切描画せず、手動タップで復元させる(ループを断ち切る)
 function _safeRecoveryButton(){
@@ -1335,32 +1344,30 @@ async function _doRestore(){
   var crashed=_restoreCrashed(); var touch=_isTouch();
   const job=_jobGet();
   if(job&&job.jid&&(Date.now()-(job.ts||0)<30*60*1000)){
-    if(crashed){ _restoreMark('heavy'); /*前回落ちた→ジョブ自動復帰は危険。下で選定結果をボタン表示*/ }
-    else{
-      // 進行中/完了済みの抽出を復帰
-      setStep(2);showStop(true);controller=new AbortController();
-      busy('前回の抽出を復帰しています…'); _wakeOn();
-      try{
-        const d=await pollJob(job.jid,job.n||1);
-        if(d===null){_wakeOff();return;}          // 中止
-        _jobClear();
-        extracted=d.panels;idle();showStop(false);
-        var erows=_rowCount(d.panels);
-        if(!touch || erows<=100){
-          // 小さい抽出/PCは自動表示
-          _restoreMark('try');
-          try{
-            renderExtracted(d);$('confirm').classList.add('show');
-            setTimeout(function(){ _restoreMark('ok'); },1500);
-          }catch(e){ _restoreMark('heavy'); _extractedButton(d); }
-        }else{
-          // 大きい抽出をスマホで自動描画すると落ちるためボタンに(タップ時描画)
-          _restoreMark('ok'); _extractedButton(d);
-        }
-        _wakeOff(); return;
-      }catch(e){ _jobClear();idle();showStop(false);_wakeOff();
-        // 復帰失敗(時間切れ等)は静かに通常画面へ(直近の選定結果があれば次で表示)
+    // 進行中/完了済みの抽出を「必ず」復帰する(進捗/抽出表示は軽い)。クラッシュ痕があっても
+    // 復帰させ、抽出が止まる/画面が消えるのを防ぐ。完了時の描画のみ サイズ/端末 で保護する。
+    setStep(2);showStop(true);controller=new AbortController();
+    busy('前回の抽出を復帰しています…'); _wakeOn();
+    try{
+      const d=await pollJob(job.jid,job.n||1);
+      if(d===null){_wakeOff();return;}          // 中止
+      extracted=d.panels;idle();showStop(false);  // ジョブは残す(再読込で再度復元できるように)
+      var erows=_rowCount(d.panels);
+      if(!touch || erows<=100){
+        // 小さい抽出/PCは自動表示
+        _restoreMark('try');
+        try{
+          renderExtracted(d);$('confirm').classList.add('show');
+          setTimeout(function(){ _restoreMark('ok'); },1500);
+        }catch(e){ _restoreMark('heavy'); _extractedButton(d); }
+      }else{
+        // 大きい抽出をスマホで自動描画すると落ちるためボタンに(タップ時描画)
+        _restoreMark('ok'); _extractedButton(d);
       }
+      _wakeOff(); return;
+    }catch(e){ idle();showStop(false);_wakeOff();
+      // 復帰失敗(ジョブ消失/時間切れ等)のみジョブを破棄し、直近の選定結果があれば次で表示
+      _jobClear();
     }
   }else if(job){ _jobClear(); }      // 古いジョブは破棄
   // 直近の選定結果: サイズとクラッシュ痕で「自動描画」か「表示ボタン」を決める
