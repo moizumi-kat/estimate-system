@@ -723,7 +723,7 @@ function _dwgDrawMarks(){
   if(!targets.length) return;
   // --- ラベル配置(衝突回避・%空間) ---
   var iw=inner.clientWidth||1000, ih=inner.clientHeight||1400;
-  var rx=15/iw*100, ry=15/ih*100;
+  var rx=6/iw*100, ry=6/ih*100;   // ◯の予約枠を小さく=記号を◯のすぐ横に置ける
   var occ=here.map(function(d){var p=_dwgPos[d.seq];return {x0:p.x-rx,y0:p.y-ry,x1:p.x+rx,y1:p.y+ry};});
   var dirs=[[1,0],[1,-1],[1,1],[-1,0],[-1,-1],[-1,1],[0,-1],[0,1]];
   var ov=function(a,b){return !(a.x1<b.x0||b.x1<a.x0||a.y1<b.y0||b.y1<a.y0);};
@@ -732,7 +732,7 @@ function _dwgDrawMarks(){
     var ps=_dwgPos[d.seq]; var txt=_dwgShort[d.seq]||String(d.seq);
     var wpc=(txt.length*5.6+2)/iw*100, hpc=12/ih*100;
     var best=null;
-    var dists=[7,13,22,36,56,84];   // ◯のすぐ近くから配置(関係を近接で示す)
+    var dists=[8,12,18,28,44,66];   // ◯のすぐ横から(間隔を詰める)
     for(var di=0; di<dists.length && !best; di++){ for(var k=0;k<dirs.length;k++){
       var dd=dirs[k]; var ax=ps.x+dd[0]*(dists[di]/iw*100), ay=ps.y+dd[1]*(dists[di]/ih*100);
       var lx=dd[0]>=0?ax:ax-wpc, ly=ay-hpc/2;
