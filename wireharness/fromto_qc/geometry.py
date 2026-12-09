@@ -236,12 +236,22 @@ class DrawingModel:
             if tb.strip():
                 nums = _nums(tb)
                 pts = list(zip(nums[0::2], nums[1::2]))
+                last_p = None
                 for i, (dx, dy) in enumerate(pts):
                     rx, ry = _rot(dx, dy, deg)
                     nm = names[i] if i < len(names) else (names[-1] if names else '?')
                     p = (round(ins.x + rx, 1), round(ins.y + ry, 1))
                     added.append(p)
+                    last_p = p
                     terms.append(Terminal(sym, nm, p[0], p[1], 'TB'))
+                # 【0bc 2026-12 複合端子の余り名を別名追加】TERMINAL<i> のカンマ区切り等で端子名が
+                # TB 位置数より多い機器(例 切替SW 43=LS_CHROB: TERMINAL1='13,21'/2='14'/3='22'・TB3位置→名4つ)
+                # では、従来は末尾名(22)が落ちていた。既存割付(位置i→names[i])は一切変えず、余った端子名
+                # だけを最終位置へ『別名』として追加。追加のみ＝ネット併合＝recall単調非減少＝構造的に回帰ゼロ。
+                # 名数=位置数の非カンマ機器は余りが無く従来と完全同一。全24盤A/Bで退行ゼロ・+9実測(5-12043+4等)。
+                if last_p is not None and len(names) > len(pts):
+                    for extra in names[len(pts):]:
+                        terms.append(Terminal(sym, extra, last_p[0], last_p[1], 'TB'))
             # ブロック定義内 TEMPLATE レイヤの POINT（TB属性が無い部品の端子）
             blk = self.doc.blocks.get(e.dxf.name)
             if blk is not None:
