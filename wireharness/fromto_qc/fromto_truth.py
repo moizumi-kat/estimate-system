@@ -93,6 +93,105 @@ def parse(path):
     return wires
 
 
+def nets(path):
+    """1ファイル → [net]。net={'type','size','color','ends':[endpoint,...]}。
+    号線(電線番号)run単位で真の等電位ネットを復元する:
+     ・空欄マーカーを含む号線 → 従来の位置ペア(連続2行=1本・奇数余りは直前へ)を各々2点ネットとして出す
+       ＝従来のペアと完全に同一(回帰ゼロ)。マーカー空欄(全端点の約7割)・非マーカー図面は不変。
+     ・全端点にマーカーがある(fully-marked)号線 → union-find で等電位ネットを復元:
+        (1) 同一マーカー=同一電線セグメント → union
+        (2) 同一(機器,号,端子)=同一物理端子でセグメント同士が渡る(デイジー) → union
+       これで『号線一括=過剰併合(別電線を誤ペア)』と『マーカー単独=過小併合(端子で繋がるセグメントを
+       切断)』の両欠陥を同時に解消。TB等の母線は端子に多数電線が集まる(2本制約の対象外)ためその端子で
+       正しく1ネットに併合される。採点側が各ネットから場外端点を除いて在場メンバーを結線判定する。"""
+    out = []
+    ctype = csize = ccolor = None
+    pend = []
+
+    def _emit_net(members):
+        out.append({'type': ctype, 'size': csize, 'color': ccolor, 'ends': list(members)})
+
+    def flush():
+        nonlocal pend
+        i = 0
+        while i < len(pend):
+            g = pend[i].get('gousen', '')
+            j = i
+            while j < len(pend) and pend[j].get('gousen', '') == g:
+                j += 1
+            run = pend[i:j]
+            i = j
+            if any(not e.get('marker', '') for e in run):
+                k = 0                             # 空欄混在→従来の位置ペア(各ペア=2点ネット)
+                while k + 1 < len(run):
+                    _emit_net([run[k], run[k + 1]])
+                    k += 2
+                if k < len(run) and k >= 1:
+                    _emit_net([run[k - 1], run[k]])
+                continue
+            n = len(run)
+            parent = list(range(n))
+
+            def find(x):
+                while parent[x] != x:
+                    parent[x] = parent[parent[x]]
+                    x = parent[x]
+                return x
+
+            def union(a, b):
+                ra, rb = find(a), find(b)
+                if ra != rb:
+                    parent[max(ra, rb)] = min(ra, rb)
+
+            by_mk = {}
+            by_node = {}
+            for idx, e in enumerate(run):
+                by_mk.setdefault(e.get('marker', ''), []).append(idx)
+                term = (e.get('term') or '').strip()
+                # TB(端子台ストリップ)の空欄端子は『どの端子か不明』＝同一物理点と断定できないので併合
+                # しない(号線内の別電線を誤って1ネットに過剰併合するのを防ぐ)。具体的端子(非空欄)のTBと、
+                # 非TB機器の端子点は従来どおり同一(機器,号,端子)で併合する。
+                if (not term) and str(e.get('dev', '')).upper().startswith('TB'):
+                    continue
+                by_node.setdefault((e['dev'], e['no'], term), []).append(idx)
+            for idxs in by_mk.values():           # (1) 同一マーカー=同一電線
+                for x in idxs[1:]:
+                    union(idxs[0], x)
+            for idxs in by_node.values():         # (2) 同一端子=セグメントが渡る
+                for x in idxs[1:]:
+                    union(idxs[0], x)
+            comps = {}
+            for idx in range(n):
+                comps.setdefault(find(idx), []).append(idx)
+            for members in comps.values():
+                _emit_net([run[m] for m in members])
+        pend = []
+
+    rows = list(csv.reader(_read(path).splitlines(), delimiter='\t'))
+    for r in rows[1:]:
+        c = [x.strip() for x in (r + [''] * 10)[:10]]
+        if _is_spec(c):
+            flush()
+            ctype = c[3]
+            csize = c[4] if c[4] not in ('', '*') else None
+            ccolor = c[5] if c[5] not in ('', '*') else None
+            continue
+        if _is_sep(c):
+            continue
+        dev = c[5]
+        if dev in ('', '*') and c[1] in ('', '*'):
+            continue
+        ln = c[3]
+        tube = not ln.endswith('無し')
+        length = re.sub(r'無し$', '', ln)
+        pend.append({'dev': dev, 'no': c[6], 'term': c[7], 'length': length,
+                     'door': (c[4] if c[4] not in ('', '*') else ''),
+                     'gousen': (c[1] if c[1] not in ('', '*') else ''),
+                     'marker': (c[2] if c[2] not in ('', '*') else ''), 'tube': tube})
+    flush()
+    return out
+
+
 def endpoint_sym(end):
     """端点 → 機器記号。機器＋番号を '-' 連結(番号無しは機器のみ)。例 MCCB-105, TB-11, LUG。"""
     dev, no = (end['dev'] or '').strip(), (end['no'] or '').strip()

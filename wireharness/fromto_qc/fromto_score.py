@@ -654,6 +654,10 @@ def _letter_base_map(seiban_dir):
 # TB台番号を設計レイアウト(回路群内の最寄りストリップ)で付番して照合する(0af: 台番号は回路番号から導出)。
 # False に戻せば従来の('TB',回路)畳み込みに戻る(退行時の安全弁)。
 _TB_STRIP = True
+# 手本の真の等電位ネット(ft.nets=号線内マーカー/共有端子でunion-find)から場外除外→在場メンバー結線で
+# 採点する(位置ペアが号線内で電線をまたぐ誤接続=偽ギャップ/偽ヒットを解消)。空欄マーカー号線は従来の
+# 位置ペアと同一＝回帰ゼロ。False に戻せば従来の ft.parse 位置ペア採点(退行時の安全弁・A/B用)。
+_USE_NETS = True
 # 接地TB端子の回路(端子'401E'→401)を present/hit 候補に加える(接地 回路E→BOX の採点取りこぼし解消)。A/B用・既定ON。
 _TB_EARTH_TERMCIRC = True
 # 主回路の引込/母線給電 TB-<台>:<g>R→MCCB:1 で、本番TB端点に相手(遮断器)回路ノードを追加(端子'1R'に
@@ -1169,10 +1173,22 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
         # 場合がある(タプル)。これは一致しない一意値=救済対象外のため整数ネット番号のみ走査する。
         return any(tu in _net_types[i] for i in rnets if isinstance(i, int))
 
+    def _faithful_wires(path):
+        # 真の等電位ネット(ft.nets)から、場外端点(F<</R-F/色-番号)を除いた在場メンバーを順チェーン
+        # した辺集合を作る。これにより RL↔52:13 のような実機器どうしの接続が、場外端点の陰に隠れず
+        # 直接辺として採点に乗る(位置ペアが号線内でマーカー/端子を無視して誤接続する不具合を解消)。
+        # 空欄マーカー号線は ft.nets が従来の位置ペアを2点ネットで返す＝従来と同一(回帰ゼロ)。
+        ws = []
+        for net in ft.nets(path):
+            ins = [m for m in net['ends'] if not is_ext(ft.endpoint_sym(m), m.get('term', ''))]
+            for a, b in zip(ins, ins[1:]):       # 在場メンバーを順チェーン(真ネットの全結線を忠実に)
+                ws.append({'type': net['type'], 'size': net['size'], 'color': net['color'], 'ends': [a, b]})
+        return ws
+
     tot = hit = present = 0
     for fi, f in enumerate(sorted(glob.glob(os.path.join(seiban_dir, 'FromToデータ_*.txt'))), 1):
         try:
-            wires = ft.parse(f)
+            wires = _faithful_wires(f) if _USE_NETS else ft.parse(f)
         except Exception:
             continue
 
