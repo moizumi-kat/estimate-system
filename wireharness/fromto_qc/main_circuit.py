@@ -348,6 +348,7 @@ def _inv_wiring(draw_paths):
     ※既存 _power_device_earth は DEVICE1 が純数字(\\d+)のINV/DCRのみ接地生成し、A/B付番(113A等)は
     非発火だった。本関数は \\d+[A-Z]* を検出して駆動配線一式(接地含む)を生成する。"""
     invs = set()
+    present = set()        # (DEVICE, DEVICE1) 実在集合(入力接触器52A/52・出力52B/51を回路で判別)
     for p in (draw_paths or []):
         try:
             doc = ezdxf.readfile(p)
@@ -357,8 +358,12 @@ def _inv_wiring(draw_paths):
             if not ins.attribs:
                 continue
             a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
-            if a.get('DEVICE', '').upper() == 'INV' and re.fullmatch(r'\d+[A-Z]*', str(a.get('DEVICE1', '') or '')):
-                invs.add(str(a['DEVICE1']))
+            dev = a.get('DEVICE', '').upper()
+            d1 = str(a.get('DEVICE1', '') or '')
+            if dev and re.fullmatch(r'\d+[A-Z]*', d1):
+                present.add((dev, d1))
+            if dev == 'INV' and re.fullmatch(r'\d+[A-Z]*', d1):
+                invs.add(d1)
     if not invs:
         return []
     wires = []
@@ -369,14 +374,16 @@ def _inv_wiring(draw_paths):
     for n in sorted(invs):
         _w(f'INV-{n}:E', 'BOX:')   # 接地箱は全案件 device='BOX'(端子ET)で統一(手本裏取り)
         _w(f'ACR-{n}:E', 'BOX:'); _w(f'DCR-{n}:E', 'BOX:')
-        # 入力: 接触器52→ACリアクトル入力(R/S/T)
-        _w(f'52-{n}:2', f'ACR-{n}:R 下'); _w(f'52-{n}:4', f'ACR-{n}:S 下'); _w(f'52-{n}:6', f'ACR-{n}:T 下')
+        # 入力接触器→ACリアクトル入力(R/S/T)。接触器は回路で 52A(110-112)/52(113/114 等)=実在で判別。
+        in_mc = '52A' if ('52A', n) in present else '52'
+        _w(f'{in_mc}-{n}:2', f'ACR-{n}:R 下'); _w(f'{in_mc}-{n}:4', f'ACR-{n}:S 下'); _w(f'{in_mc}-{n}:6', f'ACR-{n}:T 下')
         # ACリアクトル出力→INV入力(R/S/T)
         _w(f'ACR-{n}:X 下', f'INV-{n}:R'); _w(f'ACR-{n}:Y 下', f'INV-{n}:S'); _w(f'ACR-{n}:Z 下', f'INV-{n}:T')
-        # INV出力(U/V/W)→熱動51
-        _w(f'INV-{n}:U', f'51-{n}:1'); _w(f'INV-{n}:V', f'51-{n}:3'); _w(f'INV-{n}:W', f'51-{n}:5')
-        # INV直流母線→DCリアクトル
-        _w(f'INV-{n}:P0', f'DCR-{n}:P0 下'); _w(f'INV-{n}:PA/+', f'DCR-{n}:PA 下')
+        # INV出力(U/V/W)→出力機器。52B(110-112)が在れば52B、無ければ熱動51(113/114 等)=実在で判別(◎誤答ゼロ)。
+        out_dev = '52B' if ('52B', n) in present else '51'
+        _w(f'INV-{n}:U', f'{out_dev}-{n}:1'); _w(f'INV-{n}:V', f'{out_dev}-{n}:3'); _w(f'INV-{n}:W', f'{out_dev}-{n}:5')
+        # INV直流母線→DCリアクトル(端子は手本裏取り: DCR側=P1/P、INV側=P0/PA+)
+        _w(f'INV-{n}:P0', f'DCR-{n}:P1 下'); _w(f'INV-{n}:PA/+', f'DCR-{n}:P 下')
     return wires
 
 
