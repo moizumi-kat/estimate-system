@@ -658,6 +658,10 @@ _TB_STRIP = True
 # 採点する(位置ペアが号線内で電線をまたぐ誤接続=偽ギャップ/偽ヒットを解消)。空欄マーカー号線は従来の
 # 位置ペアと同一＝回帰ゼロ。False に戻せば従来の ft.parse 位置ペア採点(退行時の安全弁・A/B用)。
 _USE_NETS = True
+# 表示灯(GL/RL/OL等)の端子を機器単位で照合する(機能等価: +/-/?は非機能の2リード)。手本'-'と本番'?'の
+# 食い違いで集合表示灯の共通線が present-miss になる測定アーチファクトを解消。device-levelは(ns,term)ネットの
+# 上位集合＝hit単調非減少＝母体(node_primary)不変＝回帰ゼロ。False で従来の端子一致に戻せる(A/B用)。
+_LAMP_DEVLEVEL = True
 # 接地TB端子の回路(端子'401E'→401)を present/hit 候補に加える(接地 回路E→BOX の採点取りこぼし解消)。A/B用・既定ON。
 _TB_EARTH_TERMCIRC = True
 # 主回路の引込/母線給電 TB-<台>:<g>R→MCCB:1 で、本番TB端点に相手(遮断器)回路ノードを追加(端子'1R'に
@@ -1099,7 +1103,12 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
         # 【茂泉様確定2026-12】手本の端子が空＝製造任意(どの端子でも可)。この時はシステムの端子値
         # ('?'/空/+-/番号)を問わず機器単位で一致とみなす(表示灯/押ボタンに限らず全機器)。手本が空の端点は
         # 端子を所与とせず機器単位で照合。緩和のみ＝一致は単調非減少。
-        if dev_level or ft_ == '':
+        # 表示灯(GL/RL/OL等)の端子 +/-/? は機能的に等価(インジケータの2リード・制御論理を持たない)。
+        # 手本は '-'、本番は完成化で '?' を付す等で食い違い、集合表示灯の共通線(RL:-↔GL:-)が
+        # present-miss になる(生産実測ではRL-GLは同一ネット＝実配線は正・端子名のみ食い違う測定
+        # アーチファクト)。表示灯は機器単位で照合する(茂泉様確定2026-12・機能等価)。device-level は
+        # (ns,ft_)ネットの上位集合＝hit単調非減少＝母体(node_primary)不変の加点のみ＝回帰ゼロ。
+        if dev_level or ft_ == '' or (_LAMP_DEVLEVEL and _LAMP.match(str(ns))):
             # 『端子番号は入力済み』前提: 端子番号は所与とみなし機器単位で照合(診断用の上限)。
             # _dev_resolve=PARTS別名(1:1)＋略称部分一致で手本の人呼称を本番機器名へ正規化。
             dn_ = set(dev2nets.get(_dev_resolve(ns), set()))
