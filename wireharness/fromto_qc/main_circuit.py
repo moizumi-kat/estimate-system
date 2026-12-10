@@ -121,6 +121,37 @@ def _ammeter_tb(draw_paths):
     return wires
 
 
+def _voltmeter(draw_paths):
+    """電圧計切換開閉器(VS)→電圧計(VM)の結線を生成: VS-<n>:6→VM-<n>:P1 / VS-<n>:8→VM-<n>:P2。
+    手本全盤で VS:6→VM:P1 / VS:8→VM:P2 = 100%同一番号(例外ゼロ)で裏取り済(VSが相を切換えVMへ出力)。
+    VMは内部配置の単線図(トレース対象外)に在り present-miss になる。VM-<n>とVS-<n>が同一番号で
+    在る時のみ発火=他盤は空=回帰ゼロ。追加のみ=ネット併合=recall単調非減少=◎誤答ゼロ。"""
+    vms = set()
+    vss = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            dev = a.get('DEVICE', '').upper()
+            no = str(a.get('DEVICE1', '')).strip()
+            if not re.fullmatch(r'\d+[A-Z]?', no):
+                continue
+            if dev == 'VM':
+                vms.add(no)
+            elif dev == 'VS':
+                vss.add(no)
+    wires = []
+    for n in sorted(vms & vss):
+        wires.append({'from': f'VS-{n}:6', 'to': f'VM-{n}:P1', 'circuit': n, 'phase': '', 'confidence': '要確認'})
+        wires.append({'from': f'VS-{n}:8', 'to': f'VM-{n}:P2', 'circuit': n, 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 def _amp_wiring(draw_paths):
     """伝送系『増幅器』(DEVICE=AMP・PARTS='増幅器')の配線を生成。増幅器は外形/配置図(G/H)に在り
     build_sheet(配線図F/E)が辿らないため present-gap(5-12073)。手本裏取り(5-12073)で確実に一致する
@@ -2137,6 +2168,7 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_watt_hour_meter(draw_paths))
     # 直接計器AM(電流計)の出力→計量TB。AMを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_ammeter_tb(draw_paths))
+    wires.extend(_voltmeter(draw_paths))
     # 制御電源CP-WLの引込入力(TB-<群>→CP-WL:1/3)。CP-WLを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_control_power_input(draw_paths))
     # 群別制御電源の母線(主幹2次↔制御母線TB↔制御ブレーカ1次)。MCCB-<群>と<群>Cが揃う盤のみ発火=回帰ゼロ。
