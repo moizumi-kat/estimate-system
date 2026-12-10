@@ -253,6 +253,36 @@ def _cat(dev, parts, dev1):
     return _dc._cat_key(dev, parts, dev1)
 
 
+def _undersized_terminals(models):
+    """記号の端子不足(差し戻し): TERMINAL<i>属性に複数端子名がカンマで同居＝図面の1つの
+    端子点に複数端子を潰している(例 切替SW 43=AR22PR-311B: TERMINAL1='13,21')。機器は端子数
+    ぶん別々の端子を持つ(データシート/端子DB。AR22PR-311B=1a1b=NO13-14/NC21-22の4端子)ので、
+    図面も端子数ぶんの点で別々に描くべき。1点に潰すと、来る号線が13か21か幾何的に判別できず
+    端子番号割付が自動化できない(2人目が全体ロジックで確認せざるを得ない)。
+    検出は決定的(カンマの有無)＝◎誤答ゼロ。非カンマ機器は対象外(=従来図面は不変)。
+    戻り: [{場所, 端子[list], type}]。設計へ「端子数ぶんの点で描く」修正を差し戻す材料。"""
+    out = []
+    seen = set()
+    for m in models:
+        for e in m.msp.query('INSERT'):
+            if not e.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in e.attribs}
+            dev = a.get('DEVICE', '').strip()
+            if not dev:
+                continue
+            packed = [a[k] for k in a if re.fullmatch(r'TERMINAL\d+', k) and ',' in (a.get(k) or '')]
+            if not packed:
+                continue
+            sym = dev + ('-' + a['DEVICE1'] if a.get('DEVICE1') else '')
+            if sym in seen:
+                continue
+            seen.add(sym)
+            names = [n.strip() for v in packed for n in v.split(',') if n.strip()]
+            out.append({'場所': sym, '端子': names, 'type': a.get('TYPE', '') or a.get('PARTS', '')})
+    return out
+
+
 def review_design_items(seq_paths=None, skel_paths=None, layout_paths=None):
     """①設計不備UI向け: 既存の決定論チェッカーを横断検証どおりの範囲で走らせ、
     ケースベースの実績修正案を添えて 2層・明示グループで返す。
@@ -329,6 +359,17 @@ def review_design_items(seq_paths=None, skel_paths=None, layout_paths=None):
         except Exception:
             pass
     _agg('R7', r7, 2, '【参考・要確認】')
+    # 【生成時整合性】層1: 記号の端子不足(差し戻し)。TERMINAL<i>にカンマ同居=1点に複数端子を潰す
+    # (例 切替SW 43: '13,21')。機器は端子数ぶん別端子を持つ(DB/データシート)ので端子数ぶんの点で
+    # 描くべき。決定的(カンマ有無)=◎誤答ゼロ。これを差し戻すと、工程は4端子前提で端子番号を割付できる。
+    try:
+        rterm = _undersized_terminals(seq + skel)
+    except Exception:
+        rterm = []
+    _agg('R_TERM', [{'場所': x['場所'],
+                     '問題': f"記号の1点に複数端子({'/'.join(x['端子'])})が同居＝機器は端子数ぶん別々の端子を持つ({x['type']})のに図面が点不足",
+                     '提案': '切替SW/接点等は端子数ぶんの端子点で別々に描いてください(例 13/14/21/22を別々の点に)。各端子を区別でき、端子番号割付が自動化できます。'}
+                    for x in rterm], 1, '【生成時整合性】')
     # 注) 端子台記載漏れ/R1配置図漏れは図面属性だけでは誤答ゼロの自動検出が不可。過去ケースは
     #     /design の参照ライブラリで人が参照する運用とする。
     return items

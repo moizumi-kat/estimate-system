@@ -57,6 +57,13 @@ def pattern_terminal_names(pattern_name):
         for row in p['main_rows']:
             names += row
         return names
+    if 'blocks' in p:         # 押ボタン/切替接点ブロック(pb_contact): 各接点ブロック=2端子
+        # 例 切替SW AR22PR-311B(1a1b)=NO[13,14]+NC[21,22]の4端子。機器が端子数ぶんの端子を
+        # 持つ前提(差し戻しで図面も端子数ぶんの点に)で、2人目の端子番号割付に全端子を供給する。
+        names = []
+        for blk in p['blocks']:
+            names += blk
+        return names
     return []
 
 
