@@ -150,17 +150,50 @@ drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
 drop.ondragleave=()=>drop.classList.remove('over');
 drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');if(e.dataTransfer.files.length)setFiles(e.dataTransfer.files)};
 file.onchange=()=>{if(file.files.length)setFiles(file.files)};
+// 図面は「選んだ順」を保持したいので、選択は【追加】方式。既存リストの後ろに、受け取った順で足す。
+// 同名同サイズは重複追加しない。順番は ▲▼ で入替、✕ で削除、「名前順」で並べ替えできる。
+// 抽出はこのリストの上から順に行われる(サーバは受信順で処理・順序を保持)。
 function setFiles(fl){
-  curFiles=Array.from(fl);
-  _srcSave(curFiles.map(f=>f.name));   // 対象図面名を保持(表示・保存名に使用)
+  var incoming=Array.from(fl);
+  if(!curFiles) curFiles=[];
+  incoming.forEach(function(f){
+    if(!curFiles.some(function(g){return g.name===f.name && g.size===f.size;})) curFiles.push(f);
+  });
+  _srcSave(curFiles.map(f=>f.name));
   _restoreGuardClear();                // 新しい案件=自動復元ガードを解除(次回戻ると自動復元)
-  // アップロードしたファイル名をはっきり表示(終了時に何を上げたか分かるように)
-  $('fname').innerHTML = '📄 <b>アップロード済み'+(curFiles.length>1?('（'+curFiles.length+'件）'):'')+':</b> '
-    + esc(curFiles.map(f=>f.name).join(' ／ '));
-  $('fname').style.cssText='display:block;font-size:13px;color:#234;background:#eef3fb;border:1px solid #b9cdee;border-radius:7px;padding:7px 11px;margin:4px 0;word-break:break-all';
-  $('goExtract').disabled=false;
+  _renderFileList();
+  $('goExtract').disabled=!(curFiles&&curFiles.length);
   $('err').classList.remove('show');resetResults();
+  try{ file.value=''; }catch(e){}      // 同じ図面を続けて選べるよう入力をクリア
 }
+// 抽出する順番のリスト(番号付き・並べ替え/削除付き)を表示。
+function _renderFileList(){
+  var el=$('fname'); if(!el)return;
+  if(!curFiles||!curFiles.length){ el.style.display='none'; el.innerHTML=''; return; }
+  var bs='border:0;background:#dbe6f6;color:#234;border-radius:5px;width:26px;height:26px;font-size:13px;cursor:pointer;margin-left:3px';
+  var rows=curFiles.map(function(f,i){
+    return '<div style="display:flex;align-items:center;gap:4px;padding:4px 0;border-top:'+(i?'1px solid #d7e2f2':'none')+'">'+
+      '<b style="min-width:22px;text-align:right">'+(i+1)+'.</b>'+
+      '<span style="flex:1;word-break:break-all">'+esc(f.name)+'</span>'+
+      '<button onclick="_fileUp('+i+')" '+(i===0?'disabled':'')+' title="上へ" style="'+bs+(i===0?';opacity:.35':'')+'">▲</button>'+
+      '<button onclick="_fileDown('+i+')" '+(i===curFiles.length-1?'disabled':'')+' title="下へ" style="'+bs+(i===curFiles.length-1?';opacity:.35':'')+'">▼</button>'+
+      '<button onclick="_fileDel('+i+')" title="削除" style="'+bs+';background:#f3dede;color:#a03">✕</button>'+
+    '</div>';
+  }).join('');
+  el.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;margin-bottom:2px">'+
+      '<b>📄 抽出する順番（'+curFiles.length+'件・上から順に抽出）</b>'+
+      '<span><button onclick="_fileSortName()" style="border:0;background:#cfe3cf;color:#235;border-radius:5px;padding:3px 9px;font-size:12px;cursor:pointer">名前順に並べ替え</button>'+
+      ' <button onclick="_fileClear()" style="border:0;background:#eee;color:#555;border-radius:5px;padding:3px 9px;font-size:12px;cursor:pointer">クリア</button></span>'+
+    '</div>'+rows+
+    '<div style="font-size:11px;color:#678;margin-top:3px">※続けて図面を選ぶと末尾に追加されます。順番はこのリストの通りに抽出されます。</div>';
+  el.style.cssText='display:block;font-size:13px;color:#234;background:#eef3fb;border:1px solid #b9cdee;border-radius:7px;padding:8px 11px;margin:4px 0';
+}
+function _fileSwap(i,j){ if(!curFiles||j<0||j>=curFiles.length)return; var t=curFiles[i];curFiles[i]=curFiles[j];curFiles[j]=t; _srcSave(curFiles.map(f=>f.name)); _renderFileList(); resetResults(); }
+function _fileUp(i){ _fileSwap(i,i-1); }
+function _fileDown(i){ _fileSwap(i,i+1); }
+function _fileDel(i){ if(!curFiles)return; curFiles.splice(i,1); _srcSave(curFiles.map(f=>f.name)); _renderFileList(); $('goExtract').disabled=!(curFiles&&curFiles.length); resetResults(); }
+function _fileSortName(){ if(!curFiles)return; curFiles.sort(function(a,b){return String(a.name).localeCompare(String(b.name),undefined,{numeric:true,sensitivity:'base'});}); _srcSave(curFiles.map(f=>f.name)); _renderFileList(); resetResults(); }
+function _fileClear(){ curFiles=[]; _srcSave([]); _renderFileList(); $('goExtract').disabled=true; resetResults(); }
 function resetResults(){
   extracted=null;lastData=null;
   $('confirm').classList.remove('show');$('sum').className='summary';$('fbar').className='fbar';

@@ -4059,14 +4059,11 @@ def select_from_extracted(data):
     # 【#4 多図面の重複排除】同一物理盤(受変電側/分電側)をベースキー一致で自動統合＋近縁は重複候補を警告。
     out = _merge_cross_drawing_panels(out)
     _DRAWING_KIND.set(None)   # 後続処理へ図面種別ヒントを漏らさない
-    # 【並び順】盤種順(配電盤/受変電→制御盤→分電盤→その他)に安定ソート。
-    # スマホの複数選択ではブラウザが返すファイル順がアップロード順と一致しないため、
-    # 「配電盤が最初」になるよう盤種で並べる(同一盤種内は元の順を保持=安定ソート)。
-    _KIND_PRI={'haiden':0,'ctrl':1,'bunden':2}
-    def _kind_pri(_p):
-        try: return _KIND_PRI.get(_panel_kind(_p.get('panel','')), 3)
-        except Exception: return 3
-    out = sorted(out, key=_kind_pri)   # Pythonのsortは安定
+    # 【並び順】フロントの「抽出する順番」(=ユーザーが並べた図面順)をそのまま保持する(茂泉様要望)。
+    #  以前はスマホの複数選択でブラウザが返すファイル順が選択順と一致しなかったため盤種順に
+    #  強制ソートしていたが、フロントで順番を明示指定・並べ替えできるようにしたので、
+    #  ユーザーの指定順を尊重する。out は all_panels(=受信ファイル順=リスト順)を保持しているため並べ替えない。
+    #  ※各盤の選定コード・判定は不変(並び順だけ変更)。盤種で並べたい場合はフロントの「名前順」等で調整可能。
     out = _attach_breaker_variants(out)  # 遮断器に変種ファミリを候補付与(確認ゲートで変種確定可能に)
     out = _promote_determined(out)     # 候補が無く不確か語も無い○→◎(実質確定・安全側)
     return out
