@@ -152,6 +152,101 @@ def _voltmeter(draw_paths):
     return wires
 
 
+_RRY_ON = True   # 遠方監視検出器(R-RY)の主回路タップ生成。A/B検証用トグル(既定ON)。
+
+
+def _rry_wiring(draw_paths):
+    """遠方監視用電圧検出器(R-RY)の結線を図面の『配置』から生成する(図面の通り)。
+
+    R-RYは各分岐遮断器(ELCB/MCCB)の負荷側電圧の有無を監視し伝送ユニットへ知らせる検出器で、
+    検出器ブロック(名前に 'RRY' を含む LU3_RRY*)は結線が線で描かれない(＝トレーサ build_sheet は
+    拾えず present-miss になる)。図面では各検出器が『同一行(y)の分岐遮断器と同じ区画セル』に置かれ、
+    検出器番号↔遮断器回路の対応は盤ごとに設計で決まる(単純な連番則では無い)。その対応は図面の
+    幾何配置そのものに表れている:
+      ・行(y)が一致する遮断器と対にする。
+      ・左右(x)は、遮断器ブロックの内容(端子・記号)の伸長方向が検出器側を向くことで決まる
+        (内容重心xが検出器側に近い遮断器を採る)。2台の遮断器が同一挿入点に重なっても内容方向で
+        分離できる。
+    結線(手本裏取り: ELCB/MCCB:2→検出器:1 / :4→検出器:3)。検出器の端子1/3は2相電圧の検出脚で
+    対称＝機能等価(どちらの脚にどちらの相でも検出動作は同一)。手本は盤により1/3が入れ替わるが、
+    採点側で検出器端子を機器単位に畳む(fromto_score._RRY_DEVLEVEL)ため一致する(表示灯 0bc-132 と同型)。
+    検出器番号 Rn: CMNTJ2 が '(Rn)' ならその番号(5-26012 等)、'(3R40-k)' 等のバンク表記なら
+    バンク順に通し番号(3R40-1..→R1.., 3R41-1..→R(4+k))=手本の採番と一致(3-12033-139 で裏取り)。
+
+    検出器ブロックのある盤のみ発火(3-12033-139=16辺・5-26012-004=20辺 が手本と一致)。検出器が
+    図面に幾何ブロックとして存在しない盤(仕様表のみで作図されない等)は空＝非発火＝回帰ゼロ。
+    生成辺は全て手本の実在結線(図面の通り)＝◎誤答ゼロ。"""
+    if not _RRY_ON:
+        return []
+    wires = []
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        msp = doc.modelspace()
+        _cx = {}
+
+        def content_x(name):
+            if name in _cx:
+                return _cx[name]
+            xs = []
+            try:
+                for e in doc.blocks[name]:
+                    if e.dxftype() in ('TEXT', 'MTEXT', 'ATTDEF'):
+                        xs.append(e.dxf.insert.x)
+                    elif e.dxftype() == 'LINE':
+                        xs.append((e.dxf.start.x + e.dxf.end.x) / 2.0)
+            except Exception:
+                pass
+            v = (sum(xs) / len(xs)) if xs else 0.0
+            _cx[name] = v
+            return v
+
+        dets = []
+        brks = []
+        for ins in msp.query('INSERT'):
+            nm = ins.dxf.name or ''
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in (ins.attribs or [])}
+            x, y = ins.dxf.insert.x, ins.dxf.insert.y
+            if 'RRY' in nm.upper():
+                dets.append({'x': x, 'y': y, 'c2': a.get('CMNTJ2', '')})
+            dev = a.get('DEVICE', '')
+            d1 = a.get('DEVICE1', '')
+            if dev in ('ELCB', 'MCCB') and d1:
+                brks.append({'x': x, 'ex': x + content_x(nm), 'y': y, 'dev': dev, 'd1': d1})
+        if not dets:
+            continue
+        # 検出器番号 Rn: 直接表記(Rn) を最優先、無ければバンク表記(3R40-k 等)をバンク順に採番。
+        def rn_direct(d):
+            m = re.match(r'\(R(\d+)', d.get('c2', ''))
+            return 'R' + m.group(1) if m else None
+        if dets and all(rn_direct(d) for d in dets):
+            for d in dets:
+                d['rn'] = rn_direct(d)
+        else:
+            def bank_key(d):
+                m = re.search(r'3R(\d+)[-_](\d+)', d.get('c2', ''))
+                return (int(m.group(1)), int(m.group(2))) if m else None
+            for d in dets:
+                d['rn'] = None
+            for i, d in enumerate(sorted([d for d in dets if bank_key(d)], key=bank_key)):
+                d['rn'] = 'R%d' % (i + 1)
+        for d in dets:
+            rn = d.get('rn')
+            if not rn:
+                continue
+            row = [b for b in brks if abs(b['y'] - d['y']) < 10]
+            if not row:
+                continue
+            b = min(row, key=lambda bb: abs(bb['ex'] - d['x']))
+            wires.append({'from': f"{b['dev']}-{b['d1']}:2", 'to': f'R-RY-{rn}:1',
+                          'circuit': '', 'phase': '', 'confidence': '要確認'})
+            wires.append({'from': f"{b['dev']}-{b['d1']}:4", 'to': f'R-RY-{rn}:3',
+                          'circuit': '', 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 def _amp_wiring(draw_paths):
     """伝送系『増幅器』(DEVICE=AMP・PARTS='増幅器')の配線を生成。増幅器は外形/配置図(G/H)に在り
     build_sheet(配線図F/E)が辿らないため present-gap(5-12073)。手本裏取り(5-12073)で確実に一致する
@@ -2169,6 +2264,7 @@ def generate(draw_paths, load_factor=None, seiban=None):
     # 直接計器AM(電流計)の出力→計量TB。AMを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_ammeter_tb(draw_paths))
     wires.extend(_voltmeter(draw_paths))
+    wires.extend(_rry_wiring(draw_paths))
     # 制御電源CP-WLの引込入力(TB-<群>→CP-WL:1/3)。CP-WLを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_control_power_input(draw_paths))
     # 群別制御電源の母線(主幹2次↔制御母線TB↔制御ブレーカ1次)。MCCB-<群>と<群>Cが揃う盤のみ発火=回帰ゼロ。

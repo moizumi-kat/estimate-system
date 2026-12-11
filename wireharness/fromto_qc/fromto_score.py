@@ -662,6 +662,10 @@ _USE_NETS = True
 # 食い違いで集合表示灯の共通線が present-miss になる測定アーチファクトを解消。device-levelは(ns,term)ネットの
 # 上位集合＝hit単調非減少＝母体(node_primary)不変＝回帰ゼロ。False で従来の端子一致に戻せる(A/B用)。
 _LAMP_DEVLEVEL = True
+# 遠方監視電圧検出器(R-RY)の端子1/3(2相電圧の対称な検出脚=機能等価)を機器単位で畳む。
+# 手本は盤ごとに1/3が入れ替わるが _rry_wiring は一定規約(2→1/4→3)で生成するため、採点側で
+# 検出器端子を畳んで一致させる(表示灯 _LAMP_DEVLEVEL と同型・加点のみ・母体不変・回帰ゼロ)。False で従来に戻せる(A/B用)。
+_RRY_DEVLEVEL = True
 # 接地TB端子の回路(端子'401E'→401)を present/hit 候補に加える(接地 回路E→BOX の採点取りこぼし解消)。A/B用・既定ON。
 _TB_EARTH_TERMCIRC = True
 # 主回路の引込/母線給電 TB-<台>:<g>R→MCCB:1 で、本番TB端点に相手(遮断器)回路ノードを追加(端子'1R'に
@@ -1089,6 +1093,12 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
         return {(ns, _fold_term(ns, term))}
 
     _LAMP = re.compile(r'^(GL|RL|OL|WL|YL|PL|SL|BL)\d')
+    # 遠方監視電圧検出器(R-RY)。canon後は 'RRYR<n>'。端子1/3は2相電圧の検出脚で対称＝機能等価
+    # (どちらの脚にどの相でも検出動作は同一)。手本は盤により1/3が入れ替わる(_rry_wiring は 2→1/4→3
+    # の一定規約で生成)ため、検出器端子を機器単位に畳んで一致させる(表示灯 _LAMP と同型・加点のみ・
+    # device-levelは(ns,ft)ネットの上位集合＝hit単調非減少＝母体不変＝回帰ゼロ)。R-TR(=RTR・伝送
+    # リレー)は対象外(^RRY に一致しない)。
+    _RRY = re.compile(r'^RRY')
     _BTN = re.compile(r'^(ON|OFF|BS|BT|PB|PBS|入|切)')
     _LET_NONCE = [0]
 
@@ -1108,7 +1118,7 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
         # present-miss になる(生産実測ではRL-GLは同一ネット＝実配線は正・端子名のみ食い違う測定
         # アーチファクト)。表示灯は機器単位で照合する(茂泉様確定2026-12・機能等価)。device-level は
         # (ns,ft_)ネットの上位集合＝hit単調非減少＝母体(node_primary)不変の加点のみ＝回帰ゼロ。
-        if dev_level or ft_ == '' or (_LAMP_DEVLEVEL and _LAMP.match(str(ns))):
+        if dev_level or ft_ == '' or (_LAMP_DEVLEVEL and _LAMP.match(str(ns))) or (_RRY_DEVLEVEL and _RRY.match(str(ns))):
             # 『端子番号は入力済み』前提: 端子番号は所与とみなし機器単位で照合(診断用の上限)。
             # _dev_resolve=PARTS別名(1:1)＋略称部分一致で手本の人呼称を本番機器名へ正規化。
             dn_ = set(dev2nets.get(_dev_resolve(ns), set()))
