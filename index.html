@@ -255,8 +255,17 @@ $('goExtract').onclick=async()=>{
   const fd=new FormData();curFiles.forEach(f=>fd.append('file',f));
   try{
     // 抽出はサーバで裏実行(大きい図面でもタイムアウトしない)。開始→進捗をポーリング。
-    const r=await fetch('/api/extract',{method:'POST',body:fd,signal:controller.signal});
-    const j=await r.json();
+    // スマホの電波揺らぎで送信が一時的に切れる(=「Load failed」)ことがあるため、開始POSTは自動で再試行。
+    let r=null;
+    for(let attempt=1; attempt<=3; attempt++){
+      try{ r=await fetch('/api/extract',{method:'POST',body:fd,signal:controller.signal}); break; }
+      catch(e){
+        if(e.name==='AbortError')return;
+        if(attempt<3){ busy('[1/2] 通信が不安定です。送信を再試行します…（'+attempt+'/2）'); await new Promise(res=>setTimeout(res,1500*attempt)); }
+      }
+    }
+    if(!r){ throw new Error('図面の送信に失敗しました（通信エラー）。電波の良い場所でもう一度お試しください。改善しない場合は図面の数を分けてお試しください。'); }
+    let j; try{ j=await r.json(); }catch(_){ throw new Error('サーバ応答が不正です（混雑・タイムアウトの可能性）。少し待ってもう一度お試しください。'); }
     if(!r.ok)throw new Error(j.error||'抽出に失敗しました');
     const jid=j.job_id;
     _jobSave(jid,curFiles.length);   // 画面が消えても復帰できるようジョブIDを保存
