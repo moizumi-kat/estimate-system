@@ -247,6 +247,61 @@ def _rry_wiring(draw_paths):
     return wires
 
 
+_ALARM_ON = True   # 漏電警報回路(ZCV MCCB→RU2S警報リレー→灯)の検知-表示結線生成。A/B用トグル。
+
+
+def _alarm_relay_wiring(draw_paths):
+    """漏電警報回路の『検知→警報リレー→表示灯』(ALK1ネット)を図面＋機器型式から生成する(2人目の端子補完)。
+
+    漏電警報付MCCB(NF-ZCV・シンボル CMNTJ='漏電警報')の警報接点が閉じると、同一列直下の警報リレー
+    (RU2S・コイル13/14)を励磁し表示灯(OL)を点灯する(手本裏取り 4-21088)。警報接点の端子は図面で
+    空欄だが、機器型式(ZCV)の知識で補完する(terminal_library breaker_zcv: EALc給電側/EALaリレー側)。
+    リレーのコイル端子はブロック属性(TERMINAL=14/13)にある。トポロジは図面(同一列・直下)で取る。
+      生成: MCCB-<n>:EALa → <relay>-<m>:14(コイル) ／ <relay>-<m>:14 → OL-<灯>(表示灯)。
+    手本(ALK1ネット {MCCB:EALa, 警報リレー:14, OL})と一致＝◎誤答ゼロ。
+    漏電警報MCCB＋RU2Sコイルが同一列に揃う盤のみ発火=他盤は空=回帰ゼロ。追加のみ=recall単調非減少。
+    ※接点5/9→BS/ブザー側(別列・A/B/Cリレー混在)は本関数では未生成(安全側・次段)。"""
+    if not _ALARM_ON:
+        return []
+    wires = []
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        ins = []
+        for e in doc.modelspace().query('INSERT'):
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in (e.attribs or [])}
+            if a:
+                ins.append((e.dxf.insert.x, e.dxf.insert.y, a))
+        mccbs = [(x, y, a) for x, y, a in ins
+                 if a.get('DEVICE', '').upper() == 'MCCB' and '漏電警報' in a.get('CMNTJ1', '')]
+        if not mccbs:
+            continue
+
+        def _is_coil(a):
+            ty = a.get('TYPE', '').upper()
+            return 'RU2S' in ty and ({a.get('TERMINAL1', ''), a.get('TERMINAL2', '')} & {'13', '14'})
+        coils = [(x, y, a) for x, y, a in ins if _is_coil(a)]
+        lamps = [(x, y, a) for x, y, a in ins if a.get('DEVICE', '').upper() == 'OL']
+        for mx, my, ma in mccbs:
+            mno = ma.get('DEVICE1', '')
+            cands = [(x, y, a) for x, y, a in coils if abs(x - mx) < 80 and y < my]
+            if not cands:
+                continue
+            cx, cy, ca = max(cands, key=lambda t: t[1])      # 同一列で直下(最も近い上)
+            rdev = (ca.get('DEVICE', '').strip() or 'ALX')
+            rno = ca.get('DEVICE1', '')
+            c14 = '14' if '14' in (ca.get('TERMINAL1', ''), ca.get('TERMINAL2', '')) else (ca.get('TERMINAL1', '') or '14')
+            relay = f'{rdev}-{rno}:{c14}'
+            wires.append({'from': f'MCCB-{mno}:EALa', 'to': relay, 'circuit': '', 'phase': '', 'confidence': '要確認'})
+            for lx, ly, la in lamps:
+                if abs(ly - cy) < 80 and abs(lx - cx) < 250:
+                    wires.append({'from': relay, 'to': f"OL-{la.get('DEVICE1', '')}",
+                                  'circuit': '', 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 def _amp_wiring(draw_paths):
     """伝送系『増幅器』(DEVICE=AMP・PARTS='増幅器')の配線を生成。増幅器は外形/配置図(G/H)に在り
     build_sheet(配線図F/E)が辿らないため present-gap(5-12073)。手本裏取り(5-12073)で確実に一致する
@@ -2272,6 +2327,7 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_ammeter_tb(draw_paths))
     wires.extend(_voltmeter(draw_paths))
     wires.extend(_rry_wiring(draw_paths))
+    wires.extend(_alarm_relay_wiring(draw_paths))
     # 制御電源CP-WLの引込入力(TB-<群>→CP-WL:1/3)。CP-WLを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_control_power_input(draw_paths))
     # 群別制御電源の母線(主幹2次↔制御母線TB↔制御ブレーカ1次)。MCCB-<群>と<群>Cが揃う盤のみ発火=回帰ゼロ。
