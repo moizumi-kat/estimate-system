@@ -6,6 +6,7 @@
     "breaker_2P": {"desc": "MCCB/ELCB 2極 主端子", "rows": [["1", "3"], ["2", "4"]],
       "stud": "M4", "z": 75, "coords": {"1": [-12.5, 40], "3": [12.5, 40], "2": [-12.5, -42], "4": [12.5, -42]}},
     "breaker_2P_N": {"desc": "MCCB/ELCB 2P+N", "rows": [["1", "3", "N"], ["2", "4", "N"]], "stud": "M4", "z": 75},
+    "breaker_zcv": {"desc": "漏電警報付MCCB/ELCB(三菱 NF/NV-ZCV 系)。主端子(1-6・余剰極は無害)＋漏電警報接点 EALc(共通)/EALa(a接点NO)/EALb(b接点NC)。警報接点は別シンボル(CMNTJ='漏電警報')でTYPE欄が空のことが多いが、主機TYPE 'NF*-ZCV' で解決する。端子名は手本4-21088(MCCB:EALc/EALa)で裏取り。", "pins": ["1", "3", "5", "2", "4", "6", "N", "EALc", "EALa", "EALb"], "main": ["1", "3", "5", "2", "4", "6"], "alarm": ["EALc", "EALa", "EALb"], "stud": "M4", "z": 75},
     "fuse": {"desc": "ヒューズ", "rows": [["1"], ["2"]], "stud": "M4", "z": 60, "coords": {"1": [0, 5], "2": [0, -5]}},
     "relay_RU4S": {"desc": "アイデック RU4S 4PDT 14pinソケット。各極 pin N=NC, N+4=NO, N+8=COM の標準IDEC配列(pins配列順と一致)＝COM9-12/NO5-8/NC1-4/coil13-14。手本(86X=RU4S: a接点が101D=10/101G=6, KA=12/KB=8)と電気的整合(NO接点=COM+NO)の双方で裏取り。旧desc『COM1-4』はpins配列とも手本とも矛盾のため訂正。オムロンMY4/G7K-4も同一規約(リレータイマーPDF p16 Vision裏取り2026-12-07=MY4Z接点構成図がRU4Sと同一)のため本パターンを共用(旧relay_my4は誤りで廃止)。", "pins": ["1", "5", "9", "2", "6", "10", "3", "7", "11", "4", "8", "12", "13", "14"], "coil": ["13", "14"], "com": ["9", "10", "11", "12"], "no": ["5", "6", "7", "8"], "nc": ["1", "2", "3", "4"], "stud": "socket", "z": 55},
     "relay_RU2S": {"desc": "アイデック RU2S(2PDT)。各極 N=NC/N+4=NO/N+8=COM＝COM9-12/NO5-8/NC1-4(RU4Sと同一規約)。リレータイマーPDF p36(Vision裏取り2026-12-07)の接点構成図で可動接点=下段9-12=COMを確認。旧値COM1,4/NC9,12は反転誤り(RU4Sと同じ)。実図面(30X等)が14pin番号で2極超を使うため4極ぶん用意(余剰極は未使用接点数ぶんのみ割付＝無害)", "pins": ["1", "5", "9", "2", "6", "10", "3", "7", "11", "4", "8", "12", "13", "14"], "coil": ["13", "14"], "com": ["9", "10", "11", "12"], "no": ["5", "6", "7", "8"], "nc": ["1", "2", "3", "4"], "stud": "socket", "z": 50},
@@ -20,6 +21,7 @@
     "meter": {"desc": "計器(電流計/電圧計・扉裏)", "pins": ["1", "2"], "stud": "M4", "z": 30}
   },
   "match": [
+    {"type_contains": "ZCV", "pattern": "breaker_zcv"},
     {"parts": "MCCB", "pole": "3P", "pattern": "breaker_3P"},
     {"parts": "MCCB", "pole": "2P", "pattern": "breaker_2P"},
     {"parts": "ELCB", "pole": "3P", "pattern": "breaker_3P"},
