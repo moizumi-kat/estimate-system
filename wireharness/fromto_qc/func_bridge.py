@@ -58,47 +58,55 @@ def _poles_from_nets(nets):
     return rp
 
 
-def _match_poles(tpoles, ppoles):
-    """手本の各極を本番の極へ『各非空側が本番の相異なる側の部分集合』で1対1対応(側ラベル入替可)。
-    戻り: 対応した (手本極, 本番極) のリスト。厳格部分集合＝過剰一致なし。"""
+def _bridges_from_nets(nets):
+    """nets → {relay: [(sideA_ext, sideB_ext), ...]}。接点ブリッジ=導通する2端子の外部ネット集合の対。
+    C接点(COM+NO+NC)は (COM,NO) と (COM,NC) の2ブリッジへ分解。各ブリッジは必ず相異なる2ネットを繋ぐ。"""
+    rp = _poles_from_nets(nets)
+    out = collections.defaultdict(list)
+    for relay, pol in rp.items():
+        for _pole, sides in pol.items():
+            com = frozenset(sides.get('COM', set()))
+            no = frozenset(sides.get('NO', set()))
+            nc = frozenset(sides.get('NC', set()))
+            # ブリッジは必ず相異なる2ネットを繋ぐ(同一=導通短絡の退化表現=除外し過剰一致を防ぐ)。
+            if com and no and com != no:
+                out[relay].append((com, no))
+            if com and nc and com != nc:
+                out[relay].append((com, nc))
+            # COM が未解決で NO/NC の両方がある稀なケースも接点として扱う(両側が別ネット)。
+            if not com and no and nc and no != nc:
+                out[relay].append((no, nc))
+    return out
+
+
+def _match_bridges(tb, pb):
+    """手本ブリッジ列を本番ブリッジ列へ1対1対応。各側が本番ブリッジの相異なる側の部分集合(側入替可)。
+    本番の2側は接点の物理2端子＝別ネット＝『実際に橋渡ししている』。戻り: 対応した手本ブリッジのリスト。"""
     used = set()
     out = []
-    for tp, tsides in tpoles.items():
-        tv = [frozenset(tsides.get(k, set())) for k in ('COM', 'NO', 'NC')]
-        tv = [x for x in tv if x]
-        if not tv:
-            continue
-        for pp, psides in ppoles.items():
-            if pp in used:
+    for (a, b) in tb:
+        for j, (pa, pbx) in enumerate(pb):
+            if j in used:
                 continue
-            pv = [frozenset(psides.get(k, set())) for k in ('COM', 'NO', 'NC')]
-            pv = [x for x in pv if x]
-            rem = list(pv)
-            ok = True
-            for ts in tv:
-                hit = next((i for i, ps in enumerate(rem) if ts <= ps), None)
-                if hit is None:
-                    ok = False
-                    break
-                rem.pop(hit)
-            if ok:
-                used.add(pp)
-                out.append((tp, pp))
+            if (a <= pa and b <= pbx) or (a <= pbx and b <= pa):
+                used.add(j)
+                out.append((a, b))
                 break
     return out
 
 
 def rescue_pairs(prod_nets, truth_nets):
     """本番ネットと手本ネット(どちらも [set((symnorm, term))])から、機能等価が確認できた
-    (リレーsymnorm, 相手symnorm) 対の集合を返す。採点側はこの対の netgap だけを機能hitに救済。"""
-    tp = _poles_from_nets(truth_nets)
-    pp = _poles_from_nets(prod_nets)
+    (リレーsymnorm, 相手symnorm) 対の集合を返す。採点側はこの対の netgap だけを機能hitに救済。
+    接点ブリッジ照合(2側・相異なる本番側の部分集合・側入替可)＝本番が手本の指す2相手を実際に
+    1接点で橋渡ししている時のみ対を確認＝過剰一致ゼロ。"""
+    tb = _bridges_from_nets(truth_nets)
+    pb = _bridges_from_nets(prod_nets)
     pairs = set()
-    for relay in tp:
-        for (tpole, _ppole) in _match_poles(tp[relay], pp.get(relay, {})):
-            for _side, ext in tp[relay][tpole].items():
-                for o in ext:
-                    pairs.add((relay, o))
+    for relay in tb:
+        for (a, b) in _match_bridges(tb[relay], pb.get(relay, [])):
+            for o in (a | b):   # 手本が名指しした相手のみ(本番railの余剰は含めない)
+                pairs.add((relay, o))
     return pairs
 
 
