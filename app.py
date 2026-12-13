@@ -4233,7 +4233,7 @@ def _do_extract(payload):
     抽出ロジック(extract_panels以降)は不変=精度不変。"""
     import gc as _gc
     all_panels=[]; errors=[]; nfiles=0; dual={'dual':0,'claude_only':0,'gemini_only':0}; _dual_used=False
-    for fname, src in payload:
+    for fi,(fname, src) in enumerate(payload):
         low=str(fname).lower()
         if not low.endswith(('.pdf','.png','.jpg','.jpeg','.dxf','.zip')):
             errors.append(f'{fname}: 非対応形式(PDF/PNG/JPG/DXF/ZIP)')
@@ -4244,6 +4244,10 @@ def _do_extract(payload):
             else:
                 with open(src,'rb') as _f: raw=_f.read()   # このファイルを読む時だけメモリに載せる
             data=extract_panels(fname, raw)
+            # 【抽出時に位置を保存】受変電HV機器の位置を記号検出で画素正確に求め item['pos'] に格納(advisory)。
+            # 識別結果は不変=回帰ゼロ。OpenCV未導入/HV無しなら何もしない。rawを解放する前に実行。
+            try: _attach_hv_positions(fname, raw, data.get('panels',[]), fi)
+            except Exception: pass
             raw=None; _gc.collect()                         # 次ファイル前に解放(ピークメモリを1ファイル分に)
             for p in data.get('panels',[]):
                 all_panels.append(p)
@@ -4807,34 +4811,26 @@ def api_symcolor():
     except Exception as e:
         return jsonify(ok=False, reason='error', msg=str(e)[:120])
 
-@app.route('/api/symmark', methods=['POST'])
-@login_required
-def api_symmark():
-    """図面ページの記号をテンプレートマッチングで検出し、各記号の位置(箱)を%で返す(advisory)。
-    /api/symcolor が全記号を焼き込んだPNGを返すのに対し、こちらは座標だけを返すので
-    クライアントが『選択した部品の記号だけ着色』=対象部品だけ強調 を実現できる。
-    抽出・選定は一切呼ばない(回帰ゼロ)。OpenCV未導入/未校正でも marks=[] を返すだけ。"""
+_HV_CANON={'TR','VCB','LBS','SC','SR','VCS','VCT','VT','DS'}  # 記号検出で画素正確に拾えるHV機器種別
+
+def _symmark_core(fn, data, idx, tset='', czoom=0.0):
+    """1ページの記号をテンプレ照合で検出し、各記号の中心(cx,cy %)を返す。校正(セット/倍率)も自動。
+    戻り: {ok, set, zoom, marks:[{dev,name,canon,x,y,w,h,cx,cy,color,score}], sets} / 失敗時 {ok:False,reason,marks:[]}。
+    api_symmark と 抽出時の位置取得(_attach_hv_positions)の共通コア。"""
     try:
         import symbol_detect as _sd
     except Exception:
-        return jsonify(ok=False, reason='module', marks=[])
+        return {'ok':False,'reason':'module','marks':[]}
     if not _sd.available():
-        return jsonify(ok=False, reason='no_cv2', marks=[])
-    fn,data=_src_or_stored()
-    if data is None: return jsonify(ok=False, reason='no_file', marks=[])
-    try: idx=int(request.form.get('page','0') or 0)
-    except Exception: idx=0
-    tset=(request.form.get('set','') or '').strip()
-    try: czoom=float(request.form.get('zoom','') or 0)
-    except Exception: czoom=0.0
+        return {'ok':False,'reason':'no_cv2','marks':[]}
+    if data is None: return {'ok':False,'reason':'no_file','marks':[]}
     import cv2, numpy as np
-    def _render(z):
-        return _page_png(fn, data, idx, zoom=z)
+    def _render(z): return _page_png(fn, data, idx, zoom=z)
     try:
         # 1) 校正セットの選定(未指定時): base描画で quick_set(dense)。設計事務所ごとに記号形が違うため。
         if not tset:
             base=_render(2.0)
-            if base is None: return jsonify(ok=False, reason='no_page', marks=[])
+            if base is None: return {'ok':False,'reason':'no_page','marks':[]}
             try: tset,_qs=_sd.quick_set(base)
             except Exception: tset='default'
         setarg=None if (not tset or tset=='default') else tset
@@ -4863,7 +4859,7 @@ def api_symmark():
             czoom=best[0]
         # 3) 校正した倍率で検出(coarse scales=低過検出)。各記号の中心(cx,cy %)=◯の正確な位置。
         png=_render(czoom)
-        if png is None: return jsonify(ok=False, reason='no_page', marks=[])
+        if png is None: return {'ok':False,'reason':'no_page','marks':[]}
         det=_sd.detect(png, setarg)
         img=cv2.imdecode(np.frombuffer(png,np.uint8),cv2.IMREAD_COLOR)
         H,W = (img.shape[0],img.shape[1]) if img is not None else (0,0)
@@ -4876,9 +4872,73 @@ def api_symmark():
                 'w':round(100.0*w/W,2),'h':round(100.0*h/H,2),
                 'cx':round(100.0*(x+w/2.0)/W,2),'cy':round(100.0*(y+h/2.0)/H,2),
                 'color':d['color'],'score':d['score']})
-        return jsonify(ok=True, set=(tset or 'default'), zoom=czoom, marks=marks, sets=_sd.list_sets())
+        return {'ok':True,'set':(tset or 'default'),'zoom':czoom,'marks':marks,'sets':_sd.list_sets()}
     except Exception as e:
-        return jsonify(ok=False, reason='error', marks=[], msg=str(e)[:120])
+        return {'ok':False,'reason':'error','marks':[],'msg':str(e)[:120]}
+
+def _attach_hv_positions(fname, raw, panels, fileidx=0):
+    """【抽出時に位置を保存】受変電HV機器(記号あり)の位置を記号検出で画素正確に求め、item['pos']に格納する。
+    ・識別(extract_panels)は一切呼ばず結果も変えない=◎誤答ゼロ/回帰ゼロ。advisory(積算額に無関係)。
+    ・HV機器が無いファイル(2次盤の表のみ等)は記号検出を走らせない=抽出時間を増やさない。
+    ・2次盤の表機器はここでは取らない(記号が無い=Vision任せ)。確認ビューアで必要時に取得。
+    OpenCV未導入(本番未設定)なら何もしない(posが付かないだけ)。"""
+    try:
+        import symbol_detect as _sd
+        if not _sd.available(): return
+    except Exception:
+        return
+    # このファイルの全itemのうちHV種別だけを対象(canon一致)。1件も無ければ即終了(高速)。
+    hv_items=[]
+    for p in (panels or []):
+        for it in (p.get('items') or []):
+            c=_dev_canon(it.get('name') or '')
+            if c in _HV_CANON: hv_items.append((c, it))
+    if not hv_items: return
+    try: npages=_page_count(fname, raw)
+    except Exception: npages=1
+    npages=max(1, min(npages or 1, 6))   # 位置取りは最大6ページまで(安全弁)
+    cset=''; czoom=0.0
+    assigned=set()   # id(item) 割当済み
+    for pg in range(npages):
+        r=_symmark_core(fname, raw, pg, cset, czoom)
+        if not r.get('ok'):
+            if r.get('reason')=='no_cv2': return
+            continue
+        if r.get('set') and r.get('set')!='default' and r.get('marks'):
+            cset=r['set']; czoom=r.get('zoom') or czoom   # 良い校正をファイル内の他ページへ再利用(高速)
+        marks=r.get('marks') or []
+        # canonごとに: 検出記号(左→右)と 未割当HV item(抽出順)を対応付け
+        by_m={}
+        for m in marks:
+            c=m.get('canon') or ''
+            if c in _HV_CANON: by_m.setdefault(c,[]).append(m)
+        for c in by_m: by_m[c].sort(key=lambda m:(m.get('cx',0), m.get('cy',0)))
+        by_i={}
+        for c,it in hv_items:
+            if id(it) in assigned: continue
+            by_i.setdefault(c,[]).append(it)
+        for c, its in by_i.items():
+            ms=by_m.get(c) or []
+            for k in range(min(len(ms), len(its))):
+                its[k]['pos']={'x':ms[k].get('cx'),'y':ms[k].get('cy'),'page':pg,'file':fileidx,'src':'sym'}
+                assigned.add(id(its[k]))
+
+@app.route('/api/symmark', methods=['POST'])
+@login_required
+def api_symmark():
+    """図面ページの記号をテンプレートマッチングで検出し、各記号の位置(箱)を%で返す(advisory)。
+    /api/symcolor が全記号を焼き込んだPNGを返すのに対し、こちらは座標だけを返すので
+    クライアントが『選択した部品の記号だけ着色』=対象部品だけ強調 を実現できる。
+    抽出・選定は一切呼ばない(回帰ゼロ)。OpenCV未導入/未校正でも marks=[] を返すだけ。"""
+    fn,data=_src_or_stored()
+    if data is None: return jsonify(ok=False, reason='no_file', marks=[])
+    try: idx=int(request.form.get('page','0') or 0)
+    except Exception: idx=0
+    tset=(request.form.get('set','') or '').strip()
+    try: czoom=float(request.form.get('zoom','') or 0)
+    except Exception: czoom=0.0
+    r=_symmark_core(fn, data, idx, tset, czoom)
+    return jsonify(**r)
 
 # ===== (B) 記号検出 × 抽出 のクロスチェック =====
 # 目的: 本番の二重Vision抽出が「全機器を拾えているか」を記号検出で裏取りし、

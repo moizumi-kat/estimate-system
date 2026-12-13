@@ -418,3 +418,10 @@ Claude(1回目) ∩ Gemini 2.5 Pro(2回目)
 - **② 2次盤の表機器・未校正記号=タイル分割Visionで正確に◯**: `/api/locate` を刷新。**全図面1枚だと座標が粗い**(=従来の「位置が違う」主因)ため、図面を格子(既定3×2・8%重ね)に切出し各タイルで局所位置を聞く(`LOCATE_TILE_PROMPT`)。タイル内%→ページ%へ写像、重複はタイル端から最も遠い(中央=信頼度高)ものを採用。`_page_tile_png`(fitz clip/cv2 crop・zoom3)で1タイルを大きく描画=Visionの座標精度が上がる(LLMの定石)。`mode=single`で従来1枚方式も残す。座標写像はユニットテストで完全round-trip確認。
 - **UI**: 「📍 この図面に自動で位置付け」= ①HV記号(無料)→②残りをタイルVision、の順で自動実行。手置き(`✋手で位置`)は最終手段の微調整として残すが主役でない。◯は記号/文字より小さい(blob 12px)、選択=赤(①)・確認=青、文字重なりは自動回避＋SVG引出線。
 - **限界(正直)**: ①は校正済み19案件のHV箱/丸記号が対象(新事務所/縮尺・2次盤の表は対象外→②が担当)。②は本番APIキーが要る(サンドボックス未検証=写像幾何とタイル描画のみ検証済)。位置は最終目視前提(advisory・積算額に無影響・◎誤答ゼロ)。本番で茂泉様が実図面で精度確認(方針1-1)。
+
+### 10-7. 抽出時にHV位置を保存＝確認で◯を画素正確に(2026-12／茂泉様「位置が違うと信用を失う」)
+確認ビューアの◯位置の信頼性を上げるため、**抽出の段階で受変電HV機器の位置を記号検出(OpenCV)で画素正確に求め、item['pos']に保存**する。確認時はこの保存位置を使うので、受変電の◯が正確に出る(別パスの後追いVisionより一貫)。
+- **サーバ**: `_symmark_core`(api_symmarkの共通コア化=セット/倍率自動校正＋検出→各記号中心cx,cy%)。`_attach_hv_positions(fname,raw,panels,fileidx)`を`_do_extract`のファイル毎ループで呼ぶ。**HV機器(TR/VCB/LBS/SC/SR/VCS/VCT/VT/DS)が1件も無いファイル(2次盤の表のみ等)は記号検出を走らせない=抽出時間を増やさない**。canon種別+読み順で検出記号↔抽出itemを対応付け、`item['pos']={x,y,page,file,src:'sym'}`。**識別(extract_panels)は一切呼ばず結果不変=◎誤答ゼロ/回帰ゼロ・advisory**。OpenCV未導入なら何もしない(posが付かないだけ)。
+- **フロント**: ビューア起動時`_seedStoredPositions()`で`extracted[].items[].pos`を`_dwgPos`へcanon+順で割当。**📍を押さずクリックだけで受変電HVの◯が正確位置に**。2次盤の表機器はpos無し→従来の「📍位置を計算」(タイル分割Vision)で配置。番号ピンは廃止=◯と記号のみ。
+- **本番OpenCV導入(必須・この機能の前提)**: requirements.txtに`opencv-python-headless`/`numpy`追加。`setup_autodeploy.sh`を更新し、(a)autodeployが**requirements変更時にpip install**するよう改良、(b)スクリプト実行時にvenvを自動特定して**即時pip install＋再起動**。本番EC2で**一度だけ** `bash ~/estimate_code_system_v1.4/setup_autodeploy.sh` を実行すると記号検出が有効化(以降push自動反映・依存も自動更新)。未実行だとHV位置は付かずVision概略のまま。
+- 検証: 実図面E-003で抽出時HV13機器に画素正確pos付与(SR2は検出1のみ=未付与で誤配置せず・2次盤はskip)。ビューアはseed→クリックで◯表示をPlaywright実機でPASS。CPU負荷は受変電ファイルのみ(~30s/ファイル)。

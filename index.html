@@ -631,6 +631,25 @@ function _buildDevList(){
   if(_dvList.length!==prevLen){ _dwgPos={}; _dwgChk={}; }
   _buildShortLabels();
 }
+// 【抽出時に保存したHV位置を使う】抽出結果(extracted)の item.pos(記号検出で画素正確)を
+// _dwgPos へ種別(canon)+順で割当て。これで受変電HVは◯が正確な位置に出る(確認の信用担保)。
+// 2次盤の表機器は pos が無く、従来どおり「📍位置を計算」(Vision)で配置。
+function _seedStoredPositions(){
+  if(!extracted||!extracted.length) return;
+  var byCanon={};
+  extracted.forEach(function(p){ (p.items||[]).forEach(function(it){
+    if(it&&it.pos&&typeof it.pos.x==='number'){ var c=_dwgCanon(it.name||''); if(c){ (byCanon[c]=byCanon[c]||[]).push(it.pos); } }
+  }); });
+  var used={};
+  _dvList.forEach(function(d){
+    if(_dwgPos[d.seq]) return;
+    var c=_dwgCanon(d.name); if(!c) return;
+    var q=byCanon[c]; if(!q||!q.length) return;
+    var idx=used[c]||0; if(idx>=q.length) return;
+    used[c]=idx+1; var ps=q[idx];
+    _dwgPos[d.seq]={file:(ps.file||0),page:(ps.page||0),x:ps.x,y:ps.y,acc:'sym'};
+  });
+}
 // 図面上の短い英字ラベル: 種別コード+連番(TR1/VCB/LBS2…)。種別不明(2次盤の表機器等)は番号。
 function _buildShortLabels(){
   _dwgShort={}; var cnt={}, tot={};
@@ -660,7 +679,8 @@ async function toggleDrawing(){
     alert('図面データが見つかりません。\nお手数ですが、同じ図面をもう一度「図面をアップロード」から選び直してください。選定結果はそのまま使えます。');
     return;
   }
-  _buildDevList(); _dwgFile=0; _dwgPage=0; _dwgPlaceMode=false; _dwgMarkOn=false; _dwgMarks={};
+  _buildDevList(); _seedStoredPositions();   // 抽出時に保存したHV位置(記号検出)を読込=HVは◯が正確
+  _dwgFile=0; _dwgPage=0; _dwgPlaceMode=false; _dwgMarkOn=false; _dwgMarks={};
   p=document.createElement('div'); p.id='dwgPane';
   p.style.cssText='position:fixed;inset:0;background:#f7f5ef;z-index:9999;display:flex;flex-direction:column';
   const fopts=_dwgFiles.map((f,i)=>'<option value="'+i+'">'+esc(f.name)+'</option>').join('');
@@ -676,7 +696,7 @@ async function toggleDrawing(){
      '<button id="dwgLoc" onclick="dwgAutoPos()" style="margin-left:6px;background:#e0a000;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">📍 位置を計算</button>'+
      '<button onclick="toggleDrawing()" style="margin-left:auto;background:#c0504d;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">閉じる</button>'+
    '</div>'+
-   '<div style="font-size:11px;color:#7a5c1a;background:#fffbe9;padding:5px 10px">まず「📍 位置を計算」を押し、<b>右のリストで機器をタップ</b>するとその場所に<b style="color:#e00000">◯と記号</b>が出ます。「<b>確認</b>」を押すと<b style="color:#1565c0">青</b>で表示され続けます。<b>全部が青＝漏れなく確認完了</b>。 <b id="dwgProg" style="color:#2e7d46">確認 0 / '+_dvList.length+'</b></div>'+
+   '<div style="font-size:11px;color:#7a5c1a;background:#fffbe9;padding:5px 10px"><b>右のリストで機器をタップ</b>すると、その場所に<b style="color:#e00000">◯と記号</b>が出ます（受変電は抽出時に位置を記録済み＝正確）。2次盤の表機器は「<b>📍 位置を計算</b>」でAIが配置します。「<b>確認</b>」で<b style="color:#1565c0">青</b>のまま表示継続。<b>全部が青＝漏れなく確認完了</b>。 <b id="dwgProg" style="color:#2e7d46">確認 0 / '+_dvList.length+'</b></div>'+
    '<div id="dwgSymInfo" style="display:none;font-size:11px;color:#0d47a1;background:#e8f1fb;padding:5px 10px;border-top:1px solid #c7ddf3"></div>'+
    '<div id="dwgBody" style="flex:1;display:flex;min-height:0">'+
      '<div id="dwgImgWrap" style="flex:1 1 62%;position:relative;overflow:auto;background:#e8e8e8;min-width:0">'+
@@ -856,7 +876,9 @@ async function dwgAutoPos(){
   if(btn){btn.disabled=true;btn.textContent='位置を計算中…';}
   var hv=0, ai=0;
   try{
-    hv=await _dwgAutoHV(true);                        // ① HV記号を正確に配置(OpenCV未導入なら黙ってスキップ)
+    // ① HV記号: 抽出時に保存済みの位置で未取得のHVが残っていれば記号検出で補完(全部済なら呼ばない=無駄打ちしない)
+    var hvTodo=_dvList.some(function(d){ return _dwgCanon(d.name) && !_dwgPos[d.seq]; });
+    hv=hvTodo ? await _dwgAutoHV(true) : 0;
     const todo=_dvList.filter(d=>!_dwgPos[d.seq]);    // ② 残り=2次盤の表機器・未検出記号=AI(タイル分割)
     if(todo.length){
       if(btn)btn.textContent='AIで位置を計算中…('+todo.length+'件)';
