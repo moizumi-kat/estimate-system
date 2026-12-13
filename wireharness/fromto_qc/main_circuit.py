@@ -286,9 +286,10 @@ def _alarm_relay_wiring(draw_paths):
             return 'RU2S' in ty and ({a.get('TERMINAL1', ''), a.get('TERMINAL2', '')} & {'13', '14'})
         coils = [(x, y, a) for x, y, nm, a in ins if _is_coil(a)]
         lamps = [(x, y, a) for x, y, nm, a in ins if a.get('DEVICE', '').upper() == 'OL']
-        # a接点シンボル(_LS_A--T)で端子空＝型式補完対象(上端=NO5)。警報リレーの接点を拾う。
+        # a接点シンボル(_LS_A--T)で端子空＝型式補完対象(上端=NO5/下端=COM9)。警報リレーの接点を拾う。
         acontacts = [(a.get('DEVICE', '').upper(), a.get('DEVICE1', '')) for x, y, nm, a in ins
                      if nm == '_LS_A--T' and not a.get('TERMINAL1', '') and not a.get('TERMINAL2', '')]
+        bss = [a.get('DEVICE1', '') for x, y, nm, a in ins if a.get('DEVICE', '').upper() == 'BS']
         for mx, my, ma in mccbs:
             mno = ma.get('DEVICE1', '')
             cands = [(x, y, a) for x, y, a in coils if abs(x - mx) < 80 and y < my]
@@ -308,6 +309,10 @@ def _alarm_relay_wiring(draw_paths):
             if (rdev.upper(), rno) in acontacts:
                 wires.append({'from': f'MCCB-{mno}:EALc', 'to': f'{rdev}-{rno}:5',
                               'circuit': '', 'phase': '', 'confidence': '要確認'})
+                # 復帰側: a接点 下端=COM9 → 警報停止ボタン BS(AL1ネット 手本 {接点:9, BS})。
+                for bno in bss:
+                    wires.append({'from': f'{rdev}-{rno}:9', 'to': f'BS-{bno}',
+                                  'circuit': '', 'phase': '', 'confidence': '要確認'})
     return wires
 
 
