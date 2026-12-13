@@ -17,6 +17,7 @@ TB属性も持たない)について、TEXT→端子マーカー(SYM円)の1対1
 """
 import re
 import os
+import json
 import math
 import shutil
 import ezdxf
@@ -25,6 +26,103 @@ _NUM = re.compile(r'^-?\d+(\.\d+)?$')
 MATCH_TOL = 70.0     # SYM円とTEXTの対応を認める最大距離(ブロックローカル座標・mm)
 CIRC_RMAX = 40       # 端子マーカーとみなすSYM円の最大半径
 TEXT_MAXLEN = 6      # 端子名とみなすTEXTの最大文字数(機器名/型式/番号の長い文字列を除外)
+
+# ── 2人目: 機器型式ベースの端子補完(印字もSYM/TEXTも無いリレー族の規約端子) ───────────
+# 由来: 制御リレー(RU4S/RU2S/MY等・ブロック LA_AXR＋接点 _LS_A--T/_LS_B--T)は端子名が図面の
+# どこにも無い(ブロック定義に SYM円もTEXTも無く・属性も空)。端子番号は機器型式の標準規約で
+# 2人目が付ける『不可測分』(LEARNING_NOTES 0bc-143)。ここを型式から安全に補完する。
+# ◎誤答ゼロ方針:
+#   * コイルは族共通で必ず 13/14(実測 148/148 が TERMINAL1=14/TERMINAL2=13 で完全一致)=確信→書く。
+#   * 接点は極割付(どの接点が何極=5/6/7か)も上下の向き(COM↔NO=9↔5)も図面に符号化されず、
+#     実測でも単極でさえ 9/5 と 5/9 の両並びが在る→推測は◎誤答リスク→書かずに不備(確認ゲート)。
+_REL_COIL_BLK = 'LA_AXR'
+_REL_A_BLK = '_LS_A--T'      # a接点(NO側)
+_REL_B_BLK = '_LS_B--T'      # b接点(NC側)
+_REL_PATTERNS = {'relay_RU4S', 'relay_RU2S', 'relay_R87F'}   # COM9-12/NO5-8/NC1-4/coil13-14 統一規約の族
+_LIB_CACHE = None
+
+
+def _rel_lib():
+    global _LIB_CACHE
+    if _LIB_CACHE is None:
+        with open(os.path.join(os.path.dirname(__file__), 'terminal_library.json'), encoding='utf-8') as f:
+            _LIB_CACHE = json.load(f)
+    return _LIB_CACHE
+
+
+def _relay_pattern(a):
+    """コイルブロック属性 a(TYPE/PARTS)→リレー族パターン名。リレー族(統一規約)のみ返す。
+    PARTS=='AXR'(補助リレー)は型式に依らずリレー。接触器(A1/A2)は PARTS=MS/MC=非該当=不変。"""
+    lib = _rel_lib()
+    ty = (a.get('TYPE', '') or '').upper()
+    parts = (a.get('PARTS', '') or '')
+    for m in lib.get('match', []):
+        pat = m.get('pattern')
+        if pat not in _REL_PATTERNS:
+            continue
+        if 'type_contains' in m and m['type_contains'].upper() in ty:
+            return pat
+        if m.get('parts') and m['parts'] == parts:
+            return pat
+    return None
+
+
+def _rel_has_term(a):
+    return any(re.fullmatch(r'TERMINAL\d+', k) and a[k] for k in a)
+
+
+def _rel_set(ins, tag, val):
+    for x in ins.attribs:
+        if x.dxf.tag == tag:
+            x.dxf.text = val
+            return
+    ins.add_attrib(tag=tag, text=val, insert=(ins.dxf.insert.x, ins.dxf.insert.y))
+
+
+def complete_relays(doc):
+    """2人目: リレー族の規約端子を型式から補完(確信=コイルのみ書く／接点は不備=確認ゲート)。
+    戻り: {'written':[{sym,terminal}...], 'defects':[{sym,pos,cand}...]}。回帰ゼロ(既記入・非リレーは不変)。"""
+    msp = doc.modelspace()
+    groups = {}   # (dev,dev1) -> {'coil':(ins,a), 'contacts':[(ins,a,'A'/'B')], 'pattern':name}
+    for ins in msp.query('INSERT'):
+        a = {x.dxf.tag: (x.dxf.text or '').strip() for x in (ins.attribs or [])}
+        dev = a.get('DEVICE', '')
+        if not dev:
+            continue
+        key = (dev, a.get('DEVICE1', ''))
+        g = groups.setdefault(key, {'coil': None, 'contacts': [], 'pattern': None})
+        if ins.dxf.name == _REL_COIL_BLK:
+            p = _relay_pattern(a)
+            if p:
+                g['coil'] = (ins, a)
+                g['pattern'] = p
+        elif ins.dxf.name == _REL_A_BLK:
+            g['contacts'].append((ins, a, 'A'))
+        elif ins.dxf.name == _REL_B_BLK:
+            g['contacts'].append((ins, a, 'B'))
+    written = []
+    defects = []
+    for (dev, d1), g in groups.items():
+        if not g['pattern']:
+            continue   # 既知のリレー族コイルが無い＝対象外(非リレー/接触器/未知)＝不変
+        sym = dev + ('-' + d1 if d1 else '')
+        pat = _rel_lib()['patterns'][g['pattern']]
+        # コイル: 必ず 13/14(実測で TERMINAL1=14/TERMINAL2=13 に完全一致)。空のみ書く。
+        if g['coil']:
+            cins, ca = g['coil']
+            if not _rel_has_term(ca):
+                coil = pat['coil']           # ['13','14']
+                _rel_set(cins, 'TERMINAL1', coil[1])   # 14
+                _rel_set(cins, 'TERMINAL2', coil[0])   # 13
+                written.append({'sym': sym, 'terminal': '%s/%s' % (coil[1], coil[0])})
+        # 接点: 極割付・上下向きが図面に無い→書かず不備(確認ゲートで人が確定)。空のみ対象。
+        for ins, a, kind in g['contacts']:
+            if _rel_has_term(a):
+                continue
+            cand = pat['com'] + (pat['no'] if kind == 'A' else pat['nc'])
+            defects.append({'sym': sym, 'pos': (round(ins.dxf.insert.x), round(ins.dxf.insert.y)),
+                            'cand': cand, 'kind': kind})
+    return {'written': written, 'defects': defects}
 
 
 def _block_terminal_points(blk):
@@ -136,6 +234,12 @@ def complete_dxf(in_path, out_path):
             written.append({'sym': plan['sym'], 'terminal': nm})
         for dx, dy in plan['defects']:
             defects.append({'sym': plan['sym'], 'pos': plan['pos'], 'local': (dx, dy)})
+    # 2人目: リレー族の規約端子(型式ベース)を補完(コイルを書き・接点は不備=確認ゲート)。
+    rel = complete_relays(doc)
+    for w in rel['written']:
+        written.append({'sym': w['sym'], 'terminal': w['terminal']})
+    for d in rel['defects']:
+        defects.append({'sym': d['sym'], 'pos': d['pos'], 'cand': d.get('cand'), 'kind': d.get('kind')})
     doc.saveas(out_path)
     return {'written': written, 'defects': defects}
 
