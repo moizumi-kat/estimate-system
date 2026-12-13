@@ -833,11 +833,21 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
     if not seq:
         return [], {}, set(), {}
     skel = _skel_paths(seiban_dir)
+    # 2人目: トレース前に図面を完成化(リレーコイル等の型式端子補完)。端子が増えた図面のみ一時完成版に
+    # 差し替え(ブランク端子の無い盤は元ファイル=不変=回帰ゼロ)。0bc-144/146。
+    import shutil as _sh
+    from . import complete_terminals as _ct
+    seq, _tmp1 = _ct.complete_for_trace(seq)
+    skel, _tmp2 = _ct.complete_for_trace(skel)
     try:
         sheet = HS.build_sheet(seq, skel_paths=skel,
                                seiban=os.path.basename(seiban_dir.rstrip('/')).split('_')[0])
     except Exception:
         return [], {}, set(), {}
+    finally:
+        for _t in (_tmp1, _tmp2):
+            if _t:
+                _sh.rmtree(_t, ignore_errors=True)
 
     def msym(m):
         dev = (m.get('device') or '').strip(); no = (m.get('no') or '').strip()

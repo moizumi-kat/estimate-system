@@ -244,6 +244,40 @@ def complete_dxf(in_path, out_path):
     return {'written': written, 'defects': defects}
 
 
+_TRACE_COMPLETE = True   # トレース前に完成化(リレーコイル等の型式端子補完)を適用。A/B用トグル(既定ON)。
+
+
+def complete_for_trace(paths):
+    """トレース(build_sheet)前に図面を完成化して完成版パスを返す共有ヘルパ。
+    完成化で端子が1つでも増えた図面のみ一時完成版に差し替え、変化の無い図面は元パスのまま使う
+    (＝ブランク端子の無い盤は元ファイル＝完全不変＝回帰ゼロ)。
+    戻り: (completed_paths, tmpdir|None)。tmpdir は呼び出し側が使用後に削除する(None=作成なし)。"""
+    import tempfile
+    paths = [p for p in (paths or []) if p]
+    if not _TRACE_COMPLETE or not paths:
+        return list(paths), None
+    tmp = None
+    out = []
+    for p in paths:
+        if not re.search(r'\.(dxf|DXF)$', p):
+            out.append(p)
+            continue
+        try:
+            doc = ezdxf.readfile(p)
+            rel = complete_relays(doc)       # コイル等の型式端子を補完(接点は書かず不備)
+            if rel['written']:
+                if tmp is None:
+                    tmp = tempfile.mkdtemp(prefix='htrace_')
+                op = os.path.join(tmp, os.path.basename(p))
+                doc.saveas(op)
+                out.append(op)
+            else:
+                out.append(p)                # 書込0＝元ファイルそのまま(回帰ゼロ)
+        except Exception:
+            out.append(p)
+    return out, tmp
+
+
 def complete_drawings(paths, out_dir, sheet_label=None):
     """前工程「図面完成化」ステージ。paths の各DXFを完成化して out_dir に保存し、完成版パスの
     リストと集計を返す。DXF以外・完成化不要の図面もそのままコピーして完成版を揃える。

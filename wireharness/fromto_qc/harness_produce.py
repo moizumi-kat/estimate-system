@@ -366,8 +366,19 @@ def route_and_length(seq_paths, skel_paths=None, seiban='', dct_paths=None,
     # 過去台帳から学習した盤別標準電線(未記入号線の補完に使用)
     from . import harness_learn
     dflt_wire = harness_learn.default_wire(kind)
-    sheet = harness_sheet.build_sheet(seq_paths, skel_paths=skel_paths, seiban=seiban,
-                                      priority=topology, default_wire=dflt_wire)
+    # 2人目: トレース前に図面を完成化(リレーコイル等の型式端子補完)。端子が増えた図面のみ一時完成版に
+    # 差し替え(ブランク端子の無い盤は元ファイル=不変=回帰ゼロ)。0bc-144/146。
+    import shutil as _sh2
+    from . import complete_terminals as _ct2
+    _cseq, _ctmp1 = _ct2.complete_for_trace(seq_paths)
+    _cskel, _ctmp2 = _ct2.complete_for_trace(skel_paths)
+    try:
+        sheet = harness_sheet.build_sheet(_cseq, skel_paths=_cskel, seiban=seiban,
+                                          priority=topology, default_wire=dflt_wire)
+    finally:
+        for _t in (_ctmp1, _ctmp2):
+            if _t:
+                _sh2.rmtree(_t, ignore_errors=True)
     # 電線(端点座標つき)を集める
     flat = []
     for r in sheet:
