@@ -259,8 +259,10 @@ def _alarm_relay_wiring(draw_paths):
     リレーのコイル端子はブロック属性(TERMINAL=14/13)にある。トポロジは図面(同一列・直下)で取る。
       生成: MCCB-<n>:EALa → <relay>-<m>:14(コイル) ／ <relay>-<m>:14 → OL-<灯>(表示灯)。
     手本(ALK1ネット {MCCB:EALa, 警報リレー:14, OL})と一致＝◎誤答ゼロ。
+      さらに給電側: 同じ警報リレーの a接点シンボル(_LS_A--T・端子空)を型式で補完(RU2S a接点 上端=NO5)、
+      MCCB:EALc → <relay>:5 を生成(手本 1R2ネット {F-AL1:2, MCCB:EALc, 警報リレー:5})。
     漏電警報MCCB＋RU2Sコイルが同一列に揃う盤のみ発火=他盤は空=回帰ゼロ。追加のみ=recall単調非減少。
-    ※接点5/9→BS/ブザー側(別列・A/B/Cリレー混在)は本関数では未生成(安全側・次段)。"""
+    ※接点COM9→BS/ブザー側(別列・A/B/Cリレー混在)の号線トポロジは本関数では未生成(安全側・次段)。"""
     if not _ALARM_ON:
         return []
     wires = []
@@ -273,8 +275,8 @@ def _alarm_relay_wiring(draw_paths):
         for e in doc.modelspace().query('INSERT'):
             a = {x.dxf.tag: (x.dxf.text or '').strip() for x in (e.attribs or [])}
             if a:
-                ins.append((e.dxf.insert.x, e.dxf.insert.y, a))
-        mccbs = [(x, y, a) for x, y, a in ins
+                ins.append((e.dxf.insert.x, e.dxf.insert.y, e.dxf.name, a))
+        mccbs = [(x, y, a) for x, y, nm, a in ins
                  if a.get('DEVICE', '').upper() == 'MCCB' and '漏電警報' in a.get('CMNTJ1', '')]
         if not mccbs:
             continue
@@ -282,8 +284,11 @@ def _alarm_relay_wiring(draw_paths):
         def _is_coil(a):
             ty = a.get('TYPE', '').upper()
             return 'RU2S' in ty and ({a.get('TERMINAL1', ''), a.get('TERMINAL2', '')} & {'13', '14'})
-        coils = [(x, y, a) for x, y, a in ins if _is_coil(a)]
-        lamps = [(x, y, a) for x, y, a in ins if a.get('DEVICE', '').upper() == 'OL']
+        coils = [(x, y, a) for x, y, nm, a in ins if _is_coil(a)]
+        lamps = [(x, y, a) for x, y, nm, a in ins if a.get('DEVICE', '').upper() == 'OL']
+        # a接点シンボル(_LS_A--T)で端子空＝型式補完対象(上端=NO5)。警報リレーの接点を拾う。
+        acontacts = [(a.get('DEVICE', '').upper(), a.get('DEVICE1', '')) for x, y, nm, a in ins
+                     if nm == '_LS_A--T' and not a.get('TERMINAL1', '') and not a.get('TERMINAL2', '')]
         for mx, my, ma in mccbs:
             mno = ma.get('DEVICE1', '')
             cands = [(x, y, a) for x, y, a in coils if abs(x - mx) < 80 and y < my]
@@ -299,6 +304,10 @@ def _alarm_relay_wiring(draw_paths):
                 if abs(ly - cy) < 80 and abs(lx - cx) < 250:
                     wires.append({'from': relay, 'to': f"OL-{la.get('DEVICE1', '')}",
                                   'circuit': '', 'phase': '', 'confidence': '要確認'})
+            # 給電側: 同一警報リレーの a接点(端子空)があれば 上端=NO5 を補完し MCCB:EALc→<relay>:5。
+            if (rdev.upper(), rno) in acontacts:
+                wires.append({'from': f'MCCB-{mno}:EALc', 'to': f'{rdev}-{rno}:5',
+                              'circuit': '', 'phase': '', 'confidence': '要確認'})
     return wires
 
 
