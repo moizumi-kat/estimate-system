@@ -677,6 +677,11 @@ _tb_ctx_cache = {}
 _COLLECT_GAPS = False
 _LAST_GAPS = []
 
+# 機能等価ブリッジ救済(制御リレー接点の極番号非依存照合)。既定OFF=公式数字は従来不変。
+# ONにすると netgap のうち「本番が手本の指す相手を実際に橋渡ししている(過剰一致ゼロ)」ものを
+# 機能hitへ救済(追加のみ=recall単調非減少=回帰ゼロ)。func_bridge 参照(0bc-148)。
+_FUNC_BRIDGE = False
+
 
 def _partsub(ns, pfull, dev2nets, default):
     """手本の人呼称(略称)を、PARTS(canon)の部分文字列として一意に含む生成済み機器へ解決する。
@@ -1007,6 +1012,23 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     _pa.update(_main_breaker_alias(seiban_dir))   # 主幹 ELCB-1↔MCCB-1(同一の漏電付主幹)
     nets, node2net, prod_syms, dev2nets = _produce_nets(seiban_dir, add_main_circuit=add_main_circuit)
     _pfull = [(cp, dv) for (cp, dv) in _parts_full(seiban_dir) if dv in dev2nets]  # 部分一致別名(略称)用・生成済のみ
+
+    # 機能等価ブリッジ救済(既定OFF)。制御リレー接点の極番号任意化を機能一致として救済。
+    _fb_pairs = set()
+    if _FUNC_BRIDGE:
+        try:
+            from . import func_bridge as _fbm
+            _fb_pairs = _fbm.rescue_for(seiban_dir)
+        except Exception:
+            _fb_pairs = set()
+
+    def _fb_hit(na_, nb_):
+        if not _fb_pairs:
+            return False
+        import re as _re2
+        x = _re2.sub(r'[-\s]', '', str(na_)).upper()
+        y = _re2.sub(r'[-\s]', '', str(nb_)).upper()
+        return (x, y) in _fb_pairs
 
     def _dev_resolve(ns):
         """手本の機器トークンを本番 dev2nets のキーへ。exact(_pa)→不一致なら部分一致(略称)フォールバック。
@@ -1376,6 +1398,8 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
             if xnets and ynets:
                 present += 1
                 if xnets & ynets:
+                    hit += 1
+                elif _FUNC_BRIDGE and _fb_hit(na, nb):
                     hit += 1
                 elif _COLLECT_GAPS:
                     _LAST_GAPS.append(('netgap', na, a['term'], nb, b['term']))
