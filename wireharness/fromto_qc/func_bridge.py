@@ -43,9 +43,10 @@ def _pole_of(pin):
 
 
 def _poles_from_nets(nets):
-    """nets: [set((symnorm, term))] → {relay: {pole: {COM/NO/NC: set(ext)}}}。ext=同ネットの非自己メンバー。"""
-    rp = collections.defaultdict(lambda: collections.defaultdict(lambda: collections.defaultdict(set)))
-    for ns in nets:
+    """nets: [set((symnorm, term))] → {relay: {pole: {COM/NO/NC: (ext_frozenset, netids_frozenset)}}}。
+    ext=同ネットの非自己メンバー、netids=その側のピンが属するネット番号集合(ブリッジが別ネットを繋ぐ判定用)。"""
+    acc = collections.defaultdict(lambda: collections.defaultdict(lambda: collections.defaultdict(lambda: [set(), set()])))
+    for i, ns in enumerate(nets):
         for (s, t) in ns:
             if not _RELAY.match(s):
                 continue
@@ -54,7 +55,13 @@ def _poles_from_nets(nets):
                 continue
             ext = set(o for (o, ot) in ns if o != s)
             if ext:
-                rp[s][pf[0]][pf[1]] |= ext
+                acc[s][pf[0]][pf[1]][0] |= ext
+                acc[s][pf[0]][pf[1]][1].add(i)
+    rp = collections.defaultdict(lambda: collections.defaultdict(dict))
+    for relay, pol in acc.items():
+        for pole, sides in pol.items():
+            for side, (ext, ids) in sides.items():
+                rp[relay][pole][side] = (frozenset(ext), frozenset(ids))
     return rp
 
 
@@ -63,19 +70,26 @@ def _bridges_from_nets(nets):
     C接点(COM+NO+NC)は (COM,NO) と (COM,NC) の2ブリッジへ分解。各ブリッジは必ず相異なる2ネットを繋ぐ。"""
     rp = _poles_from_nets(nets)
     out = collections.defaultdict(list)
+
+    def add(relay, A, B):
+        # A,B = (ext, netids)。ブリッジは必ず『相異なる2ネット』を繋ぐ(ネット番号集合が素=導通短絡/
+        # 母線共有でない)。これにより同一母線rail(両側が同じネット)の過剰一致を防ぎつつ、同一機器が
+        # 別ネットで両側に出る正当なブリッジ(例 30X接点がSPDXの別端子間を橋渡し)は拾える。
+        ea, ia = A
+        eb, ib = B
+        if ea and eb and not (ia & ib):
+            out[relay].append((ea, eb))
     for relay, pol in rp.items():
         for _pole, sides in pol.items():
-            com = frozenset(sides.get('COM', set()))
-            no = frozenset(sides.get('NO', set()))
-            nc = frozenset(sides.get('NC', set()))
-            # ブリッジは必ず相異なる2ネットを繋ぐ(同一=導通短絡の退化表現=除外し過剰一致を防ぐ)。
-            if com and no and com != no:
-                out[relay].append((com, no))
-            if com and nc and com != nc:
-                out[relay].append((com, nc))
-            # COM が未解決で NO/NC の両方がある稀なケースも接点として扱う(両側が別ネット)。
-            if not com and no and nc and no != nc:
-                out[relay].append((no, nc))
+            com = sides.get('COM')
+            no = sides.get('NO')
+            nc = sides.get('NC')
+            if com and no:
+                add(relay, com, no)
+            if com and nc:
+                add(relay, com, nc)
+            if not com and no and nc:
+                add(relay, no, nc)
     return out
 
 
