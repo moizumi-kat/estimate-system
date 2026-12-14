@@ -2930,5 +2930,6 @@ B路線(低リスク分電盤)として3-12033-025(0.467)を精査。netgap26/pr
   - `harness_produce._term_num_map(draws)`=図面INSERTを走査し line_num 登録機種のみ `{norm(機器名):{位置ラベル:番号}}` を作る(DEVICE-DEVICE1結合名＋素DEVICE名の両キーで端点名ゆれに追従)。`route_and_length` が `out['_term_num']` に付与(try/except・加算的)。
   - `_annot_term(e,term_num)`=端点の端子が line_num キーなら『端子(番号)』を返し、それ以外は端子名そのまま。適用先=**native txt/xlsx(`_harness_rows`)・CSV(`length_to_csv`)・画面From-To(`terminal_app._gen_fromto`)の表示のみ**。
   - **採点不変の証明**: `fromto_score` は `main_circuit.generate`＋`harness_sheet.build_sheet` を直接使い、`_annot_term`/`_term_num`/`_harness_rows`/`length_to_csv`/`route_and_length` を一切呼ばない(grep確認)。生成ノードの端子値('1上')は不変=採点経路と完全分離=回帰ゼロ。
-  - **裏取り**: 単体テスト(SPD端点→'1上(1)/2上(3)/3上(5)'・非対象MCCB不変・空map不変・二重併記防止)＋025実DXFで `_term_num_map` がSPD(LT-TS)を正しく解決(素'SPD'フォールバックで端点device='SPD'に命中)＋025スコアで数値回帰ゼロ(別記)。stage3_fromtoはrowsをHTML描画のみ=保存ラウンドトリップは別系統の2人目端子リスト由来で非干渉。
+  - **裏取り**: 単体テスト(SPD端点→'1上(1)/2上(3)/3上(5)'・非対象MCCB不変・空map不変・二重併記防止)＋025実DXFで `_term_num_map` がSPD(LT-TS)を正しく解決(素'SPD'フォールバックで端点device='SPD'に命中)。stage3_fromtoはrowsをHTML描画のみ=保存ラウンドトリップは別系統の2人目端子リスト由来で非干渉。
+  - **数値回帰ゼロ(実測)**: 3-12033-025(実DXF)で `score_production_net` = **hit 80 / recall 0.5839 / truth 137** = 本セッションのリモコンbaseline(hit80・recall0.584)と完全一致。表示注記は採点を1辺も動かさない。commit=902ebbf。
 - **残(132 SPD系netgap)**: SPD↔CP-WL(盤固有・接続の裏取りが要=人/共同読み)、30X↔SPDX・SPDX↔OLSPD(annunciator・盤ごとに繋ぎ先別=符号化不可・採点側func_bridgeで救済する筋=0bc-151/153系)。いずれも安全な自動生成の余地は小さく、採点側レバーか人確定。
