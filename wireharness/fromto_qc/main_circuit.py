@@ -366,15 +366,13 @@ def _remote_control_relays(draw_paths):
             for (_k, rid_ry, _rx, _ry) in rry:
                 wires.append({'from': f'{tsym}:ｱｵ', 'to': f'R-RY-{rid_ry}:ｱｵ',
                               'circuit': '', 'phase': '', 'confidence': '要確認'})
-        # 白(ｼﾛ)共通: T/U(端子ユニット)の白(ｼﾛ)端子 → R-TR の白(ｼﾛ)端子。手本の `T/U:W–R-TR:ｼﾛ` に対応
-        # (採点側 _TU_TERM で W=白=ｼﾛ=シロ に畳む)。図面で白線が R-TR:ｼﾛ→T/U へ渡る(裏取り)。白端子を持つ
-        # T/U・R-TR が揃う盤のみ発火=実結線=◎誤答ゼロ。
-        for d1_tu in tu_shiro:
-            tusym = f'T/U-{d1_tu}' if d1_tu else 'T/U'
-            for rid_tr in (rtr_shiro or ['']):
-                rsym = f'R-TR-{rid_tr}' if rid_tr else 'R-TR'
-                wires.append({'from': f'{tusym}:ｼﾛ', 'to': f'{rsym}:ｼﾛ',
-                              'circuit': '', 'phase': '', 'confidence': '要確認'})
+    # 白(ｼﾛ)共通: T/U(端子ユニット)の白(ｼﾛ)端子 → R-TR の白(ｼﾛ)端子。手本の `T/U:W–R-TR:ｼﾛ` に対応
+    # (採点側 _TU_TERM で W=白=ｼﾛ=シロ に畳む)。図面で白線が R-TR:ｼﾛ→T/U へ渡る(裏取り)。本物のリモコン盤
+    # (is_remocon)の全機能T/Uで生成(H102=3R19 も K記号ゲート外だが白共通は在る)。R-TRは盤内の素'R-TR'
+    # (採点でRTRに畳む)。白端子を持つ T/U のある本物のリモコン盤のみ=実結線=◎誤答ゼロ・回帰ゼロ。
+    for b in (sorted(tu_banks) if is_remocon else []):
+        wires.append({'from': f'T/U-{b}:ｼﾛ', 'to': 'R-TR:ｼﾛ',
+                      'circuit': '', 'phase': '', 'confidence': '要確認'})
     # T/U(端子ユニット)の伝送信号 A/B → 自盤グループの制御端子台 TB-<n>2(茂泉様確定2026-12-14・共同読み)。
     # 手本: T/U-3R18:A/B→TB-12 / T/U-3R19:A/B→TB-22。号線は図面に描かれない(不備)が、台番号は
     # 「盤グループ番号 + 制御=2」。機能T/U(DEVICE1='3R\d+')をバンク順に並べ、k番目の盤グループ→TB-(k)2。
