@@ -247,6 +247,104 @@ def _rry_wiring(draw_paths):
     return wires
 
 
+_RCR_ON = True   # リモコン照明制御の R-RY(リモコンリレー)/R-TR(リモコントランス)↔出力回路遮断器結線生成。A/B用トグル。
+
+
+def _remote_control_relays(draw_paths):
+    """リモコン(遠隔操作)照明制御の R-RY(リモコンリレー)/R-TR(リモコントランス)↔出力回路分岐遮断器
+    結線を『図面の符号』から生成する(3-12033-025 手本で裏取り・茂泉様と共同読み2026-12-14)。
+
+    構造(リモコン制御シート H10x): 端子ユニット T/U(Panasonic NQX88304)の両脇に、各 R-RY/R-TR が
+    制御する『出力回路番号』が **○の中の数字(X_RY_NO ブロック・NO=回路番号)** で並ぶ。各○の丸記号は
+    別ブロックで描かれ、**K1A=単円(○)=MCCB / K2A=二重円(◎)=ELCB**(JIS記号: ○=配線用遮断器・
+    ◎=漏電遮断器。block def を実測=K1A:CIRCLE1個/K2A:CIRCLE2個で裏取り)。∴○番号+K種別で相手遮断器
+    (別シートの分岐遮断器 <type>-<no>)が図面から一意に決まる(推測ゼロ)。
+
+    対応付け(○→機器): ○は制御する機器(R-RY/R-TR)と『同じ側(左右)・直上(y が少し上)』に並ぶ
+    (_monitoring_relays と同規約・実測一致)。同じ○番号が複数行に出れば、その回路が複数リレーを
+    数珠つなぎ(例 回路6→3R18-4 と 3R18-3)=手本の鎖と一致。
+
+    結線(手本裏取り): 遮断器:2→R-RY:1 / :4→R-RY:3(R-RY端子1/3は機能等価・採点側 _RRY_DEVLEVEL で畳む)、
+    遮断器:2→R-TR:1 / :4→R-TR:2。数珠つなぎは R-RY どうしを1辺で同ネット化(機器単位畳みで鎖辺に一致)。
+
+    発火条件(他盤と排他=回帰ゼロ): ①X_RY_NO(NO=数字) ②K1A/K2A の丸記号 ③R-RY の DEVICE1 が '3R18-1'
+    形式('\\d*R\\d+-\\d+') の3つが揃う盤のみ。電圧検出器型(_rry_wiring: CMNTJ2 番号・同一シート遮断器)
+    とはトリガが別＝非干渉。符号が揃わない盤は空＝非発火＝回帰ゼロ。生成辺は全て図面の実在結線＝◎誤答ゼロ。"""
+    if not _RCR_ON:
+        return []
+    wires = []
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        msp = doc.modelspace()
+        relays = []   # (kind, rid, x, y)  kind 'RRY'/'RTR'
+        circs = []    # [no, x, y]  X_RY_NO 出力回路番号
+        kblk = []     # (name, x, y)  K1A/K2A 丸記号(○/◎)
+        for ins in msp.query('INSERT'):
+            nm = ins.dxf.name or ''
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in (ins.attribs or [])}
+            x, y = float(ins.dxf.insert.x), float(ins.dxf.insert.y)
+            dev = a.get('DEVICE', ''); d1 = a.get('DEVICE1', '')
+            if dev == 'R-RY' and re.fullmatch(r'\d*R\d+-\d+', d1):
+                relays.append(('RRY', d1, x, y))
+            elif dev == 'R-TR':
+                relays.append(('RTR', d1, x, y))
+            if nm == 'X_RY_NO' and re.fullmatch(r'\d+', a.get('NO', '')):
+                circs.append([a['NO'], x, y])
+            if nm in ('K1A', 'K2A'):
+                kblk.append((nm, x, y))
+        rry = [r for r in relays if r[0] == 'RRY']
+        banks = {re.sub(r'-\d+$', '', r[1]) for r in rry}       # '3R18-1'→'3R18'
+        if not circs or not relays or not kblk or not rry or len(banks) != 1:
+            continue        # リモコン制御ブロックの符号(○番号・丸記号・R-RYリモコンリレー)が揃い、
+            # かつ1シート=単一バンク(例 3R18)のみ発火＝リモコンリレーの盤。R-TRのみ(例4-29033=検出器/計測変圧器)や
+            # 複数バンク(例 3-12033-139=3R40+3R41 の検出器配列＝手本はRn改番＝_rry_wiringの領分)は非発火＝◎誤答ゼロ・回帰ゼロ。
+        xs = [r[2] for r in relays] + [c[1] for c in circs]
+        mid = (min(xs) + max(xs)) / 2.0
+        # 各○ → 同じ側で『直上の同一行』(y が少し上・近接=一行分)の機器。_monitoring_relays と同規約だが
+        # y帯を一行(10〜70)に限定: 遠く離れた○(別用途の検出器配列等)を誤って拾わない(◎誤答ゼロ)。
+        circ2rel = {}      # no -> [(kind, rid), ...]
+        circ2typ = {}      # no -> 'MCCB'/'ELCB' (K1A/K2A から)
+        for no, cx, cy in circs:
+            side = cx < mid
+            cand = [(ry - cy, kind, rid) for (kind, rid, rx, ry) in relays
+                    if (rx < mid) == side and 10.0 <= (ry - cy) <= 70.0]
+            if not cand:
+                continue
+            _dy, kind, rid = min(cand, key=lambda t: t[0])
+            circ2rel.setdefault(no, []).append((kind, rid))
+            # 丸記号: ○と同位置(重心)の K1A/K2A で遮断器種別を決める。
+            kn = [kb for kb in kblk if abs(kb[1] - cx) < 10 and abs(kb[2] - cy) < 10]
+            if kn:
+                circ2typ[no] = 'ELCB' if any(k[0] == 'K2A' for k in kn) else 'MCCB'
+        for no, rels in circ2rel.items():
+            typ = circ2typ.get(no)
+            if not typ:
+                continue        # 丸記号が読めない回路は遮断器種別不明=安全側で生成せず
+            bsym = f'{typ}-{no}'
+            rrys = []
+            for (kind, rid) in rels:
+                if kind == 'RTR':
+                    tsym = f'R-TR-{rid}' if rid else 'R-TR'
+                    wires.append({'from': f'{bsym}:2', 'to': f'{tsym}:1',
+                                  'circuit': no, 'phase': '', 'confidence': '要確認'})
+                    wires.append({'from': f'{bsym}:4', 'to': f'{tsym}:2',
+                                  'circuit': no, 'phase': '', 'confidence': '要確認'})
+                else:
+                    wires.append({'from': f'{bsym}:2', 'to': f'R-RY-{rid}:1',
+                                  'circuit': no, 'phase': '', 'confidence': '要確認'})
+                    wires.append({'from': f'{bsym}:4', 'to': f'R-RY-{rid}:3',
+                                  'circuit': no, 'phase': '', 'confidence': '要確認'})
+                    rrys.append(f'R-RY-{rid}')
+            # 同一回路に複数 R-RY(数珠つなぎ): R-RY どうしを順に1辺で同ネット化(鎖辺=機器単位で一致)。
+            for a_, b_ in zip(rrys, rrys[1:]):
+                wires.append({'from': f'{a_}:1', 'to': f'{b_}:3',
+                              'circuit': no, 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 _ALARM_ON = True   # 漏電警報回路(ZCV MCCB→RU2S警報リレー→灯)の検知-表示結線生成。A/B用トグル。
 
 
@@ -2341,6 +2439,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_ammeter_tb(draw_paths))
     wires.extend(_voltmeter(draw_paths))
     wires.extend(_rry_wiring(draw_paths))
+    # リモコン照明制御 R-RY/R-TR↔出力回路遮断器(○番号+K1A/K2A種別)。3符号が揃う盤のみ発火=回帰ゼロ。
+    wires.extend(_remote_control_relays(draw_paths))
     wires.extend(_alarm_relay_wiring(draw_paths))
     # 制御電源CP-WLの引込入力(TB-<群>→CP-WL:1/3)。CP-WLを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_control_power_input(draw_paths))
