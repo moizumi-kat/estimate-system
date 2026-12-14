@@ -273,6 +273,8 @@ def _remote_control_relays(draw_paths):
     if not _RCR_ON:
         return []
     wires = []
+    tu_banks = []     # 機能T/U(端子ユニット)のバンク DEVICE1='3R18'/'3R19'… 全シート通し(信号A/B→TB用)
+    is_remocon = False  # 制御側ゲートを通る『本物のリモコンリレー盤』か(T/U信号→TB生成の発火条件)
     for p in (draw_paths or []):
         try:
             doc = ezdxf.readfile(p)
@@ -301,6 +303,8 @@ def _remote_control_relays(draw_paths):
                     rtr_shiro.append(d1)
             elif dev == 'T/U' and 'ｼﾛ' in tvals:
                 tu_shiro.append(d1)
+            if dev == 'T/U' and re.fullmatch(r'3R\d+', d1) and d1 not in tu_banks:
+                tu_banks.append(d1)      # 機能T/U(信号A/B→TB用・ゲートと独立に全シート収集)
             if nm == 'X_RY_NO' and re.fullmatch(r'\d+', a.get('NO', '')):
                 circs.append([a['NO'], x, y])
             if nm in ('K1A', 'K2A'):
@@ -311,6 +315,7 @@ def _remote_control_relays(draw_paths):
             continue        # リモコン制御ブロックの符号(○番号・丸記号・R-RYリモコンリレー)が揃い、
             # かつ1シート=単一バンク(例 3R18)のみ発火＝リモコンリレーの盤。R-TRのみ(例4-29033=検出器/計測変圧器)や
             # 複数バンク(例 3-12033-139=3R40+3R41 の検出器配列＝手本はRn改番＝_rry_wiringの領分)は非発火＝◎誤答ゼロ・回帰ゼロ。
+        is_remocon = True   # この盤は制御側ゲートを通る本物のリモコンリレー盤(T/U信号→TB生成を許可)
         xs = [r[2] for r in relays] + [c[1] for c in circs]
         mid = (min(xs) + max(xs)) / 2.0
         # 各○ → 同じ側で『直上の同一行』(y が少し上・近接=一行分)の機器。_monitoring_relays と同規約だが
@@ -370,6 +375,19 @@ def _remote_control_relays(draw_paths):
                 rsym = f'R-TR-{rid_tr}' if rid_tr else 'R-TR'
                 wires.append({'from': f'{tusym}:ｼﾛ', 'to': f'{rsym}:ｼﾛ',
                               'circuit': '', 'phase': '', 'confidence': '要確認'})
+    # T/U(端子ユニット)の伝送信号 A/B → 自盤グループの制御端子台 TB-<n>2(茂泉様確定2026-12-14・共同読み)。
+    # 手本: T/U-3R18:A/B→TB-12 / T/U-3R19:A/B→TB-22。号線は図面に描かれない(不備)が、台番号は
+    # 「盤グループ番号 + 制御=2」。機能T/U(DEVICE1='3R\d+')をバンク順に並べ、k番目の盤グループ→TB-(k)2。
+    # K1A/K2Aゲート(制御側・単一シート)とは独立に、本物のリモコンリレー盤(is_remocon)の全機能T/Uで生成
+    # (H102=3R19もK記号無しだが伝送は在る)。TBは実在の制御端子台(G002 TB-12/TB-22)=実結線=◎誤答ゼロ。
+    # is_remocon(=制御側ゲートを少なくとも1シートで通過)でのみ発火: 検出器型(3-12033-139=T/U名1R1・TB-11で
+    # 別体系)等は非発火=◎誤答ゼロ。機能T/Uのある本物のリモコン盤のみ発火=他盤は空=回帰ゼロ。
+    for rank, b in enumerate(sorted(tu_banks) if is_remocon else [], start=1):
+        tbsym = f'TB-{rank}2'
+        wires.append({'from': f'T/U-{b}:A', 'to': f'{tbsym}:',
+                      'circuit': '', 'phase': '', 'confidence': '要確認'})
+        wires.append({'from': f'T/U-{b}:B', 'to': f'{tbsym}:',
+                      'circuit': '', 'phase': '', 'confidence': '要確認'})
     return wires
 
 
