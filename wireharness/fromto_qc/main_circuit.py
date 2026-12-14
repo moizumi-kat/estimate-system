@@ -283,17 +283,24 @@ def _remote_control_relays(draw_paths):
         circs = []    # [no, x, y]  X_RY_NO 出力回路番号
         kblk = []     # (name, x, y)  K1A/K2A 丸記号(○/◎)
         rtr_aoi = []  # [rid]  ｱｵ(青)端子を持つ R-TR(リモコントランス)
+        rtr_shiro = []  # [rid]  ｼﾛ(白)端子を持つ R-TR
+        tu_shiro = []   # [d1]   ｼﾛ(白)端子を持つ T/U(端子ユニット)
         for ins in msp.query('INSERT'):
             nm = ins.dxf.name or ''
             a = {x.dxf.tag: (x.dxf.text or '').strip() for x in (ins.attribs or [])}
             x, y = float(ins.dxf.insert.x), float(ins.dxf.insert.y)
             dev = a.get('DEVICE', ''); d1 = a.get('DEVICE1', '')
+            tvals = {v for k, v in a.items() if k.startswith('TERMINAL') and v}
             if dev == 'R-RY' and re.fullmatch(r'\d*R\d+-\d+', d1):
                 relays.append(('RRY', d1, x, y))
             elif dev == 'R-TR':
                 relays.append(('RTR', d1, x, y))
-                if any(k.startswith('TERMINAL') and v == 'ｱｵ' for k, v in a.items()):
+                if 'ｱｵ' in tvals:
                     rtr_aoi.append(d1)
+                if 'ｼﾛ' in tvals:
+                    rtr_shiro.append(d1)
+            elif dev == 'T/U' and 'ｼﾛ' in tvals:
+                tu_shiro.append(d1)
             if nm == 'X_RY_NO' and re.fullmatch(r'\d+', a.get('NO', '')):
                 circs.append([a['NO'], x, y])
             if nm in ('K1A', 'K2A'):
@@ -353,6 +360,15 @@ def _remote_control_relays(draw_paths):
             tsym = f'R-TR-{rid_tr}' if rid_tr else 'R-TR'
             for (_k, rid_ry, _rx, _ry) in rry:
                 wires.append({'from': f'{tsym}:ｱｵ', 'to': f'R-RY-{rid_ry}:ｱｵ',
+                              'circuit': '', 'phase': '', 'confidence': '要確認'})
+        # 白(ｼﾛ)共通: T/U(端子ユニット)の白(ｼﾛ)端子 → R-TR の白(ｼﾛ)端子。手本の `T/U:W–R-TR:ｼﾛ` に対応
+        # (採点側 _TU_TERM で W=白=ｼﾛ=シロ に畳む)。図面で白線が R-TR:ｼﾛ→T/U へ渡る(裏取り)。白端子を持つ
+        # T/U・R-TR が揃う盤のみ発火=実結線=◎誤答ゼロ。
+        for d1_tu in tu_shiro:
+            tusym = f'T/U-{d1_tu}' if d1_tu else 'T/U'
+            for rid_tr in (rtr_shiro or ['']):
+                rsym = f'R-TR-{rid_tr}' if rid_tr else 'R-TR'
+                wires.append({'from': f'{tusym}:ｼﾛ', 'to': f'{rsym}:ｼﾛ',
                               'circuit': '', 'phase': '', 'confidence': '要確認'})
     return wires
 
