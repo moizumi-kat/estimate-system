@@ -282,6 +282,7 @@ def _remote_control_relays(draw_paths):
         relays = []   # (kind, rid, x, y)  kind 'RRY'/'RTR'
         circs = []    # [no, x, y]  X_RY_NO 出力回路番号
         kblk = []     # (name, x, y)  K1A/K2A 丸記号(○/◎)
+        rtr_aoi = []  # [rid]  ｱｵ(青)端子を持つ R-TR(リモコントランス)
         for ins in msp.query('INSERT'):
             nm = ins.dxf.name or ''
             a = {x.dxf.tag: (x.dxf.text or '').strip() for x in (ins.attribs or [])}
@@ -291,6 +292,8 @@ def _remote_control_relays(draw_paths):
                 relays.append(('RRY', d1, x, y))
             elif dev == 'R-TR':
                 relays.append(('RTR', d1, x, y))
+                if any(k.startswith('TERMINAL') and v == 'ｱｵ' for k, v in a.items()):
+                    rtr_aoi.append(d1)
             if nm == 'X_RY_NO' and re.fullmatch(r'\d+', a.get('NO', '')):
                 circs.append([a['NO'], x, y])
             if nm in ('K1A', 'K2A'):
@@ -342,6 +345,15 @@ def _remote_control_relays(draw_paths):
             for a_, b_ in zip(rrys, rrys[1:]):
                 wires.append({'from': f'{a_}:1', 'to': f'{b_}:3',
                               'circuit': no, 'phase': '', 'confidence': '要確認'})
+        # 青(ｱｵ)共通母線: R-TR の2次側 ｱｵ 端子は、実装された全 R-RY の ｱｵ 端子へ渡りで繋がる(1本の青共通)。
+        # 茂泉様と図面で確定(2026-12-14)。R-RY は採点側で機器単位に畳むため端子不問=R-TR:ｱｵ→各R-RY で
+        # 手本の R-TR:ｱｵ↔3R18-1 / R-TR:ｱｵ↔3R18-2 にヒット(R-RY どうしの青はトレーサが既に共通net化)。
+        # 「実装された全R-RYの青に渡り」=全て実結線=◎誤答ゼロ。ｱｵ端子を持つ R-TR のある盤のみ発火。
+        for rid_tr in rtr_aoi:
+            tsym = f'R-TR-{rid_tr}' if rid_tr else 'R-TR'
+            for (_k, rid_ry, _rx, _ry) in rry:
+                wires.append({'from': f'{tsym}:ｱｵ', 'to': f'R-RY-{rid_ry}:ｱｵ',
+                              'circuit': '', 'phase': '', 'confidence': '要確認'})
     return wires
 
 
