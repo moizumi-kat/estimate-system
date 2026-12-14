@@ -482,6 +482,12 @@ def route_and_length(seq_paths, skel_paths=None, seiban='', dct_paths=None,
     except Exception:
         out['crossings'] = {'control': [], 'power': [], 'faces': 0,
                             'conf': {}, 'conflicts': [], 'rows': []}
+    # 2人目の仕事: 手本/図面では位置ラベル(1上等)の端子に、機種(データシート)由来の端子番号を
+    # 併記する地図を付与(出力=『1上(1)』)。表示専用=採点/内部処理の端子は不変(回帰ゼロ)。
+    try:
+        out['_term_num'] = _term_num_map(list(seq_paths or []) + list(skel_paths or []))
+    except Exception:
+        out['_term_num'] = {}
     return out
 
 
@@ -1115,6 +1121,50 @@ def to_csv(sheet, path):
     return harness_sheet.to_csv(sheet, path)
 
 
+def _term_num_map(draws):
+    """図面群 → {norm(機器名): {位置ラベル端子: 端子番号}}。line_num 登録機種(例 SPD音羽
+    LT-TS=1上→1/2上→3/3上→5)のみ対象。手本/図面は位置ラベルだが出力に端子番号を併記する
+    2人目の仕事用。表示専用=採点/内部処理には使わない(回帰ゼロ)。失敗しても空(加算的)。
+    キーは『DEVICE-DEVICE1 結合名』と『素のDEVICE名』の両方(生成側の端点名ゆれに追従)。"""
+    import ezdxf as _ez
+    from .geometry import norm as _n
+    from . import terminals as _T
+    out = {}
+    for p in list(draws or []):
+        try:
+            doc = _ez.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs or str(ins.dxf.name).startswith('_LS'):
+                continue
+            a = {k.dxf.tag: (k.dxf.text or '').strip() for k in ins.attribs}
+            pr, ty = a.get('PARTS', ''), a.get('TYPE', '')
+            ln = _T.device_line_num(pr, ty)
+            if not ln:
+                continue
+            dev, d1 = a.get('DEVICE', ''), a.get('DEVICE1', '')
+            for key in (f'{dev}-{d1}' if d1 else dev, dev):
+                if key:
+                    out.setdefault(_n(key), ln)
+    return out
+
+
+def _annot_term(e, term_num):
+    """端点 e の端子表示文字列。line_num 登録機種の位置ラベル端子なら『1上(1)』と端子番号を
+    併記し、それ以外は端子名そのまま(回帰ゼロ)。表示専用=採点/内部の端子値は不変。"""
+    from .geometry import norm as _n
+    t = e.get('terminal', '') or ''
+    if not term_num or not t:
+        return t
+    dev = e.get('device', '') or ''
+    no = e.get('no', '') or ''
+    ln = term_num.get(_n(dev + ('-' + no if no else ''))) or term_num.get(_n(dev))
+    if ln and t in ln and f'({ln[t]})' not in t:
+        return '%s(%s)' % (t, ln[t])
+    return t
+
+
 def length_to_csv(routed, path, addr_map=None):
     """route_and_length の結果を、人手ハーネスと同じ列＋測長で書き出す(cp932)。
     列: 号線/種別/サイズ/色/From(場所,機器,番号,端子,盤内アドレス)/To(...)/測長/ルート節点数。
@@ -1132,13 +1182,14 @@ def length_to_csv(routed, path, addr_map=None):
                     'From場所', 'From機器', 'From番号', 'From端子', 'Fromロケータ',
                     'To場所', 'To機器', 'To番号', 'To端子', 'Toロケータ',
                     '測長', 'ルート節点'])
+        tn = routed.get('_term_num') or {}
         for wi in routed['wires']:
             fr, to = wi['from'], wi['to']
             fa = am.get(_n(_dev(fr)), '') or am.get(_n(fr['device']), '')
             ta = am.get(_n(_dev(to)), '') or am.get(_n(to['device']), '')
             w.writerow([wi['gousen'], wi.get('kind', ''), wi['size'], wi.get('color', ''),
-                        fr.get('place', ''), fr['device'], fr['no'], fr['terminal'], fa,
-                        to.get('place', ''), to['device'], to['no'], to['terminal'], ta,
+                        fr.get('place', ''), fr['device'], fr['no'], _annot_term(fr, tn), fa,
+                        to.get('place', ''), to['device'], to['no'], _annot_term(to, tn), ta,
                         wi['length'], len(wi['route'])])
     return path
 
@@ -1196,6 +1247,7 @@ def _harness_rows(routed, seiban='', _door=None, _place=None):
     rows = [cells(['"配線情報リスト 作成日  97,4,26"']), cells([]), cells([]),
             cells(['', '', '', '', '', '', '', '', '', '', seiban])]
     prev = None
+    tn = routed.get('_term_num') or {}   # 位置ラベル端子→端子番号併記(表示専用・回帰ゼロ)
     for w in routed['wires']:
         size = w.get('size', '')
         spec = (_HL.wire_type(w.get('kind'), w.get('gousen'), w.get('color')), size)
@@ -1211,7 +1263,7 @@ def _harness_rows(routed, seiban='', _door=None, _place=None):
             if re.match(r'^仮\d', str(no)):
                 no = ''
             rows.append(cells(['', g, '*', crimp, _place(e),
-                               e.get('device', ''), no, e.get('terminal', '')]))
+                               e.get('device', ''), no, _annot_term(e, tn)]))
     return rows
 
 

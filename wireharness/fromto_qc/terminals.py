@@ -94,6 +94,21 @@ def pattern_z(pattern_name):
     return p.get('z', 0)
 
 
+def pattern_line_num(pattern_name):
+    """パターンの『位置ラベル端子→端子番号』対応(line_num)を返す。無ければ {}。
+    例 spd_otowa_lt: {'1上':'1','2上':'3','3上':'5'}。
+    用途: 手本/図面では位置ラベル(1上等)だが、2人目の仕事として出力に端子番号を併記する
+    (出力=『1上(1)』)。採点・内部処理には使わない=表示専用(回帰ゼロ)。"""
+    p = library()['patterns'].get(pattern_name, {})
+    return dict(p.get('line_num') or {})
+
+
+def device_line_num(parts, type_str):
+    """機種(部品カテゴリ/型式)→ line_num 対応。パターン未解決/line_num未登録なら {}。"""
+    pat = resolve_pattern(parts or '', type_str or '')
+    return pattern_line_num(pat) if pat else {}
+
+
 def positioned_terminals(insert, rotation, parts, type_str, template_points=None):
     """機器1つの端子を『端子名＋絶対座標(x,y,z)＋ねじ径』で返す（測長・端末加工用）。
     x,y=盤面内位置, z=取付板からの高さ。template_points があれば実xy位置を優先。

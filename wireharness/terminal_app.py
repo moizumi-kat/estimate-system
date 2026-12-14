@@ -416,12 +416,14 @@ def _gen_fromto(safe, seq, skel, term_ov, outdir, meta):
         except Exception:
             app.logger.exception('locator map failed %s', safe)
         # From-To行(相番号) [号線,種別,From機,From番,From端,To機,To番,To端]
+        # 位置ラベル端子(1上等)は2人目の仕事として端子番号を併記(1上(1))=表示専用・回帰ゼロ。
+        _tn = routed.get('_term_num') or {}
         rows = []
         for w in routed.get('wires', []):
             f, t = w.get('from', {}), w.get('to', {})
             rows.append([w.get('gousen', ''), w.get('kind', ''),
-                         f.get('device', ''), f.get('no', ''), f.get('terminal', ''),
-                         t.get('device', ''), t.get('no', ''), t.get('terminal', '')])
+                         f.get('device', ''), f.get('no', ''), HP._annot_term(f, _tn),
+                         t.get('device', ''), t.get('no', ''), HP._annot_term(t, _tn)])
         # 手本と同じネイティブ形式(11列TAB)の ハーネスデータ txt
         try:
             native = os.path.join(outdir, f'{safe}_ハーネスデータ.txt')

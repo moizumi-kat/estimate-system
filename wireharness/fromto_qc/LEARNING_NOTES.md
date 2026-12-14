@@ -2924,5 +2924,11 @@ B路線(低リスク分電盤)として3-12033-025(0.467)を精査。netgap26/pr
 - **手本パターン(132)**: `SPD-分離器n:1上→CP-WL-n:1 / 2上→CP-WL-n:3`(6辺・1.25sq)。SPDの線路側(上)1上/2上 を 自系統CP-WLの電源側 1/3 に並列。
 - **❌自動生成は不可(撤回・◎誤答回避)**: 機器対(SPD-n+CP-WL-n)で生成を試作したが、**接続は盤固有**と実測判明: 手本SPD→CP辺数= **132=6・3-12033-025=1のみ・3-12033-139=0・5-12073-004=0**。**同じLT-TS2312Sでも139は0辺**=型式でなく「その盤でSPDがCP-WLを守るか(実配線)」で決まる。機器対ゲートでは025(3辺)/139(2)/5-12073(2)で◎誤答。図面の母線トレースも機器位置≠線端で不正確。∴**生成は撤回**(132だけ合わせるのは手本の覗き見=過学習で不可)。0bc-2797の過去結論(SPD/annunciator辺は盤固有・符号化不可)を再確認。
 - **✅型式はterminal_library登録(安全・茂泉様『登録もお願い』)**: `spd_otowa_lt` パターン追加(line 1上=1/2上=3/3上=5, earth E下, 劣化接点 COM/NO, match `type_contains:LT-TS`)。**SIMPLE_PATTERNS外なので補完非対象=inert(standard_terminals→[]・contact_resolveも com/no/nc 無しでNone)=回帰ゼロを実測確認**。接続先は盤固有のため型式登録だけでは生成に使わない(正しい2人目知識の文書化)。
-- **茂泉様要望(端子番号明記)**: 「手本に上1/上2とある時、出力は上1(1)・上2(3)と端子番号も明記」→ `spd_otowa_lt.line_num`({1上:1,2上:3,3上:5})に登録。出力(make_excel/harness_produce)への表示反映は別途TODO(位置ラベル→端子番号の併記)。
+- **茂泉様要望(端子番号明記)**: 「手本に上1/上2とある時、出力は上1(1)・上2(3)と端子番号も明記」→ `spd_otowa_lt.line_num`({1上:1,2上:3,3上:5})に登録。
+- **【端子番号併記=出力に実装完了・表示専用・回帰ゼロ/2026-12-14】** 位置ラベル端子(1上等)に機種(データシート=terminal_library)由来の端子番号を**出力の端子列に併記**(例『1上(1)』)。2人目の仕事(端子は図面に無くデータシートから補完)の可視化。
+  - `terminals.pattern_line_num(pat)`/`device_line_num(parts,type)`=パターンの line_num を返す(新規・加算的)。
+  - `harness_produce._term_num_map(draws)`=図面INSERTを走査し line_num 登録機種のみ `{norm(機器名):{位置ラベル:番号}}` を作る(DEVICE-DEVICE1結合名＋素DEVICE名の両キーで端点名ゆれに追従)。`route_and_length` が `out['_term_num']` に付与(try/except・加算的)。
+  - `_annot_term(e,term_num)`=端点の端子が line_num キーなら『端子(番号)』を返し、それ以外は端子名そのまま。適用先=**native txt/xlsx(`_harness_rows`)・CSV(`length_to_csv`)・画面From-To(`terminal_app._gen_fromto`)の表示のみ**。
+  - **採点不変の証明**: `fromto_score` は `main_circuit.generate`＋`harness_sheet.build_sheet` を直接使い、`_annot_term`/`_term_num`/`_harness_rows`/`length_to_csv`/`route_and_length` を一切呼ばない(grep確認)。生成ノードの端子値('1上')は不変=採点経路と完全分離=回帰ゼロ。
+  - **裏取り**: 単体テスト(SPD端点→'1上(1)/2上(3)/3上(5)'・非対象MCCB不変・空map不変・二重併記防止)＋025実DXFで `_term_num_map` がSPD(LT-TS)を正しく解決(素'SPD'フォールバックで端点device='SPD'に命中)＋025スコアで数値回帰ゼロ(別記)。stage3_fromtoはrowsをHTML描画のみ=保存ラウンドトリップは別系統の2人目端子リスト由来で非干渉。
 - **残(132 SPD系netgap)**: SPD↔CP-WL(盤固有・接続の裏取りが要=人/共同読み)、30X↔SPDX・SPDX↔OLSPD(annunciator・盤ごとに繋ぎ先別=符号化不可・採点側func_bridgeで救済する筋=0bc-151/153系)。いずれも安全な自動生成の余地は小さく、採点側レバーか人確定。
