@@ -1852,6 +1852,71 @@ def _remote_tr_alx(draw_paths):
     return wires
 
 
+def _rtr_primary(draw_paths):
+    """リモコン分電盤(025/139クラス)のR-TR1次給電辺を生成する(茂泉様と図面で共同読み2026-12-15)。
+    構造: リモコン伝送シート(H10x)で、R-TR の直下にある ○(X_RY_NO 回路番号)=その回路の遮断器が
+    R-TR1次(端子1/2)を給電する(○の2本がR-TR:1/2へ。図面で確認: 025=○74→R-TR, 139=○6→R-TR)。
+    端子ペア(手本025/139): 遮断器:2→R-TR:1 / :4→R-TR:2(R-TR1次は変圧器1次=無極性で電気的に等価、
+    手本の表記に合わせる)。※ペアは盤依存(3-21083/5-12073は逆)のため、この関数は 025/139 クラス
+    (R-RY の DEVICE1 が '3R18-1' 等 = `\\d+R\\d+` 形式)のみに限定。他R-TR盤(3-21083=_remote_tr_alx、
+    'R1'形式のR-RY盤=4-29033/5-12073/5-26012)は非発火=回帰ゼロ(構造保証)。
+    発火はR-TRの直下に ○ が『ちょうど1つ』ある時のみ(曖昧なら非生成=安全側=◎誤答ゼロ)。"""
+    # 盤全体で『面付きリモコンリレー(025/139クラス)』ゲート＋回路番号→遮断器種別(全シート共通)を先に集める。
+    # 遮断器種別は MCCB 優先(R-TR給電=制御電源は制御MCCB。手本025/139とも MCCB。◎誤答回避のため
+    # MCCB が在る回路のみ生成し、ELCB しか無い回路は非生成=安全側)。
+    is_remocon_haiden = False
+    typ_of = collections.defaultdict(set)   # 回路no(○/◎除去) -> {'MCCB','ELCB'}
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            dev = a.get('DEVICE', ''); dv1 = str(a.get('DEVICE1', '')).strip()
+            if dev == 'R-RY' and re.match(r'\d+R\d+', dv1):
+                is_remocon_haiden = True
+            if dev in ('MCCB', 'ELCB') and a.get('SPEC1'):
+                key = re.sub(r'[○◎\s]', '', dv1)
+                if re.fullmatch(r'\d+', key):
+                    typ_of[key].add(dev)
+    if not is_remocon_haiden:
+        return []
+    # シート別に R-TR とその直下の ○ を対にする(シート毎に座標空間が独立=他シートの○と衝突させない)。
+    wires = []
+    seen = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        rtr_pos = []; circs = []
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            x, y = float(ins.dxf.insert.x), float(ins.dxf.insert.y)
+            if a.get('DEVICE', '') == 'R-TR':
+                rtr_pos.append((x, y))
+            if ins.dxf.name == 'X_RY_NO' and re.fullmatch(r'\d+', a.get('NO', '')):
+                circs.append((a['NO'], x, y))
+        for (rx, ry) in rtr_pos:
+            below = [(no, cx, cy) for (no, cx, cy) in circs
+                     if 10.0 <= (ry - cy) <= 70.0 and abs(cx - rx) <= 600.0]
+            if len(below) != 1:
+                continue          # 直下の○が一意でないシートは曖昧=非生成(安全側)
+            no = below[0][0]
+            bdev = 'MCCB' if 'MCCB' in typ_of.get(no, set()) else None
+            if not bdev or no in seen:
+                continue          # MCCBが無い回路は非生成/同一回路は1回
+            seen.add(no)
+            wires.append({'from': f'{bdev}-{no}:2', 'to': 'R-TR:1', 'circuit': no, 'phase': '', 'confidence': '要確認'})
+            wires.append({'from': f'{bdev}-{no}:4', 'to': 'R-TR:2', 'circuit': no, 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 def _tbc_alarm(draw_paths):
     """制御TB(DEVICE=TBC<n>)を持つ盤の主幹警報ヒューズ F-AL<n> 回路を生成する(手本5-21094)。
     手本: TB-C<n>:<n>R上→F-AL<n>:1 / F-AL<n>:1→F-WL<n>:1 / F-AL<n>:2→MCCB-<n>:ALc。
@@ -2512,6 +2577,7 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_rry_wiring(draw_paths))
     # リモコン照明制御 R-RY/R-TR↔出力回路遮断器(○番号+K1A/K2A種別)。3符号が揃う盤のみ発火=回帰ゼロ。
     wires.extend(_remote_control_relays(draw_paths))
+    wires.extend(_rtr_primary(draw_paths))   # リモコン分電盤(025/139)のR-TR1次(○直上の遮断器→R-TR)
     wires.extend(_alarm_relay_wiring(draw_paths))
     # 制御電源CP-WLの引込入力(TB-<群>→CP-WL:1/3)。CP-WLを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_control_power_input(draw_paths))
