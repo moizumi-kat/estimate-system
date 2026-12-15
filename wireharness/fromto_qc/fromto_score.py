@@ -666,6 +666,12 @@ _LAMP_DEVLEVEL = True
 # 手本は盤ごとに1/3が入れ替わるが _rry_wiring は一定規約(2→1/4→3)で生成するため、採点側で
 # 検出器端子を畳んで一致させる(表示灯 _LAMP_DEVLEVEL と同型・加点のみ・母体不変・回帰ゼロ)。False で従来に戻せる(A/B用)。
 _RRY_DEVLEVEL = True
+# 選択(切替)SW 43/CS/COS/SS の接点端子を機器単位で畳む。選択SWは『位置接点』(13,21=コモン/14,22=出力)で、
+# CAD図のTERMINAL属性と手本で同一物理ピンの番号が食い違う(例 51:96レールのコモンピンを CAD=13・手本=14)。
+# 茂泉様確認(2026-12-15 共同読み 5-12043回路104): 同一ピンを別番号で呼んでいるだけ＝機能等価。表示灯/R-RYと
+# 同型で device-level=(ns,term)ネットの上位集合＝hit単調非減少＝母体(node_primary)不変＝回帰ゼロ(加点のみ)。
+# 増分hitは手本で真の機能一致か抜取り確認済(◎誤答ゼロ)。False で従来の端子一致に戻せる(A/B用)。
+_SEL_DEVLEVEL = True
 # 接地TB端子の回路(端子'401E'→401)を present/hit 候補に加える(接地 回路E→BOX の採点取りこぼし解消)。A/B用・既定ON。
 _TB_EARTH_TERMCIRC = True
 # 主回路の引込/母線給電 TB-<台>:<g>R→MCCB:1 で、本番TB端点に相手(遮断器)回路ノードを追加(端子'1R'に
@@ -1132,6 +1138,8 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     # device-levelは(ns,ft)ネットの上位集合＝hit単調非減少＝母体不変＝回帰ゼロ)。R-TR(=RTR・伝送
     # リレー)は対象外(^RRY に一致しない)。
     _RRY = re.compile(r'^RRY')
+    # 選択(切替)SW 43/CS/COS/SS。canon後は '43104'/'43-104'/'CS…' 等。device-levelで畳む(上記 _SEL_DEVLEVEL)。
+    _SEL = re.compile(r'^(43S?|CS|COS|SS)(?:\d|-|$)')
     _BTN = re.compile(r'^(ON|OFF|BS|BT|PB|PBS|入|切)')
     _LET_NONCE = [0]
 
@@ -1151,7 +1159,7 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
         # present-miss になる(生産実測ではRL-GLは同一ネット＝実配線は正・端子名のみ食い違う測定
         # アーチファクト)。表示灯は機器単位で照合する(茂泉様確定2026-12・機能等価)。device-level は
         # (ns,ft_)ネットの上位集合＝hit単調非減少＝母体(node_primary)不変の加点のみ＝回帰ゼロ。
-        if dev_level or ft_ == '' or (_LAMP_DEVLEVEL and _LAMP.match(str(ns))) or (_RRY_DEVLEVEL and _RRY.match(str(ns))):
+        if dev_level or ft_ == '' or (_LAMP_DEVLEVEL and _LAMP.match(str(ns))) or (_RRY_DEVLEVEL and _RRY.match(str(ns))) or (_SEL_DEVLEVEL and _SEL.match(str(ns))):
             # 『端子番号は入力済み』前提: 端子番号は所与とみなし機器単位で照合(診断用の上限)。
             # _dev_resolve=PARTS別名(1:1)＋略称部分一致で手本の人呼称を本番機器名へ正規化。
             dn_ = set(dev2nets.get(_dev_resolve(ns), set()))
