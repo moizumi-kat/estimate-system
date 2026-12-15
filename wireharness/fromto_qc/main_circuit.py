@@ -661,6 +661,24 @@ def _emu_wiring(draw_paths):
                 units.add(d1)
     if not units:
         return []
+    # 電圧センス用 CP の極数(2P=1φ3W / 3P=3φ)を検出。CP-<n> が 2P なら N相は TB-C から取り(CP:4は
+    # T相=P3)、3P なら従来どおり CP:2/4/6=R/N/T→P1/P2/P3。手本裏取り: 1φ3W(CP30-BA 2P)=025/139
+    # 〔CP:2→P1・TB-C:<n>N→P2・CP:4→P3〕、3φ(CP 3P)=5-12073〔CP:2/4/6→P1/P2/P3〕。極不明は3φ(既存)。
+    cp_pole = {}
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in (ins.attribs or [])}
+            if a.get('DEVICE', '') == 'CP' and re.fullmatch(r'\d+', str(a.get('DEVICE1', '') or '')):
+                blob = a.get('TYPE', '') + ' ' + ' '.join(a.get(f'SPEC{i}', '') for i in range(1, 7))
+                d1 = a['DEVICE1']
+                if '2P' in blob:
+                    cp_pole[d1] = '2P'
+                elif '3P' in blob:
+                    cp_pole.setdefault(d1, '3P')
     wires = []
 
     def _w(f, t):
@@ -670,8 +688,12 @@ def _emu_wiring(draw_paths):
         for emu in (f'EMU-{n}', f'ｴﾈﾙｷﾞｰ計測ﾕﾆｯﾄ-{n}', f'ｴﾈﾙｷﾞｰﾕﾆｯﾄ-{n}', f'ｴﾈﾙｷﾞｰﾓﾆﾀ-{n}'):
             _w(f'{emu}:E 上', 'BOX:')   # 接地箱は全案件 device='BOX'(端子ET)で統一(手本裏取り133件・BOX-ETは皆無)
             _w(f'CP-{n}:2', f'{emu}:P1 上'); _w(f'{emu}:P1 上', f'{emu}:MA 上')
-            _w(f'CP-{n}:4', f'{emu}:P2 上'); _w(f'{emu}:P2 上', f'{emu}:MB 上')
-            _w(f'CP-{n}:6', f'{emu}:P3 上')
+            if cp_pole.get(n) == '2P':   # 1φ3W: N相=TB-C・P3=CP:4(025/139裏取り)
+                _w(f'TB-C:{n}N', f'{emu}:P2 上'); _w(f'{emu}:P2 上', f'{emu}:MB 上')
+                _w(f'CP-{n}:4', f'{emu}:P3 上')
+            else:                        # 3φ: CP:4→P2 / CP:6→P3(5-12073裏取り・既存)
+                _w(f'CP-{n}:4', f'{emu}:P2 上'); _w(f'{emu}:P2 上', f'{emu}:MB 上')
+                _w(f'CP-{n}:6', f'{emu}:P3 上')
             _w(f'CT-{n}1R:K', f'{emu}:A-1K 下'); _w(f'CT-{n}1R:L', f'{emu}:A-1L 下')
             _w(f'CT-{n}1T:K', f'{emu}:A-3K 下'); _w(f'CT-{n}1T:L', f'{emu}:A-3L 下')
             for side in ('左', '右'):
