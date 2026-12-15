@@ -3101,6 +3101,12 @@ def _merge_cross_drawing_panels(out):
         for g in grp[1:]:   # outline/付属品ゲート等はいずれかが持っていれば継承
             for key in ('outline','outline_note','outline_hint','sheet_metal','acc_gate'):
                 if not base.get(key) and g.get(key): base[key]=g[key]
+        # 統合盤は複数図面に跨るので出所ファイルを和集合で保持(確認ビューアで各図面に表示)。
+        _ffs=[]
+        for g in grp:
+            for ff in (g.get('_files') or ([g['_file']] if g.get('_file') is not None else [])):
+                if ff not in _ffs: _ffs.append(ff)
+        if _ffs: base['_files']=_ffs; base['_file']=_ffs[0]
         merged.append(base)
     # (2)重複候補フラグ: loose一致、またはprefix+数字(低圧動力盤 vs 低圧動力盤No.1)の近縁を警告。
     keys=[(_panel_loose_key(p.get('panel','')),p) for p in merged]
@@ -3979,7 +3985,15 @@ def select_from_extracted(data):
                     note=_acc_note,load_detail=False))
         rows=_merge_dup_rows(rows)   # 同一盤内の同一コード機器を1行に集約(数量合算・社員要望)
         _tag_elb_pair(rows)          # 主幹ブレーカーに漏電(ELB)⇄MCB切替ペアをタグ付け(UIで要否選択)
+        # 【図面別リスト用】各行に出所ファイルindexを付与(統合前に付けるので、他図面の盤と統合されても
+        #  行ごとに正しい図面が残る=確認ビューアで「この図面に載る機器だけ」表示できる・advisory)。
+        if p.get('_file') is not None:
+            for _r in rows: _r.setdefault('_file', p.get('_file'))
         _og=dict(panel=p.get('panel',''),rows=rows)
+        # 出所ファイルindexを出力に引き継ぐ(確認ビューアの図面別リスト用・advisory)。単一値は_file、
+        # 多図面統合時は_files(複数)で保持する(_merge_cross_drawing_panelsで和集合)。
+        if p.get('_file') is not None:
+            _og['_file']=p.get('_file'); _og['_files']=[p.get('_file')]
         _ag=accessory_gate(p.get('panel',''), [{'code':c,'qty':q} for c,q in _acc_src])
         if _ag: _og['acc_gate']=_ag
         # 認定料の確認質問を最初の受変電盤(受電/引込/キュービクル)に1回だけ載せる(経費系→人が要否判断)。
@@ -4058,6 +4072,11 @@ def select_from_extracted(data):
                     _fallback['rows'].append(dict(code='74107',name=byCode['74107'].get('name',''),conf='○',qty=str(_nf),note='配電盤 サーモスタット(寒冷地・面数分)',load_detail=False))
     # 【#4 多図面の重複排除】同一物理盤(受変電側/分電側)をベースキー一致で自動統合＋近縁は重複候補を警告。
     out = _merge_cross_drawing_panels(out)
+    # 未タグの行(受変電標準付属品98800/79030・寒冷地ヒータ等=ループ後に追加)に盤の出所ファイルを付与。
+    for _pp in out:
+        _pf=_pp.get('_file')
+        if _pf is None: continue
+        for _r in _pp.get('rows',[]): _r.setdefault('_file', _pf)
     _DRAWING_KIND.set(None)   # 後続処理へ図面種別ヒントを漏らさない
     # 【並び順】フロントの「抽出する順番」(=ユーザーが並べた図面順)をそのまま保持する(茂泉様要望)。
     #  以前はスマホの複数選択でブラウザが返すファイル順が選択順と一致しなかったため盤種順に
@@ -4250,6 +4269,9 @@ def _do_extract(payload):
             except Exception: pass
             raw=None; _gc.collect()                         # 次ファイル前に解放(ピークメモリを1ファイル分に)
             for p in data.get('panels',[]):
+                # 【図面と並べて確認】各盤に出所ファイルindexを付与(advisory・選定不変)。
+                #  確認ビューアで「開いている図面に載っている機器だけ」リスト表示するために使う。
+                p['_file']=fi
                 all_panels.append(p)
             if data.get('_dual'):
                 _dual_used=True

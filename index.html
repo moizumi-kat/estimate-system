@@ -597,7 +597,8 @@ function bulkReset(){
 // ===== 図面と並べて確認(位置付けビューア) =====
 // サーバ描画のページ画像に、選定結果の機器を赤数字ピンで重ね、表と双方向リンク。
 // 位置は /api/locate (独立したVision・advisory=積算額に無関係)。抽出/選定には一切影響しない。
-let _dwgURLs=[], _dvList=[], _dwgFile=0, _dwgPage=0, _dwgPages=1, _dwgCur=null;
+let _dwgURLs=[], _dvList=[], _dvAll=[], _dwgFile=0, _dwgPage=0, _dwgPages=1, _dwgCur=null;
+// _dvAll=全図面の機器(seqは全体で一意・位置/消し込みのキー)。_dvList=「開いている図面に載る機器だけ」の表示用。
 let _dwgPos={};     // seq -> {file,page,x,y}  位置(AI推定・ページ移動後も保持)
 let _dwgChk={};     // seq -> true  確認済み(消し込み)
 let _dwgColored=false;   // 記号着色の表示中フラグ(advisory)
@@ -611,25 +612,57 @@ let _dwgFiles=[];   // 表示対象の図面: [{name, file?(端末メモリ), fi
 // 現在の図面を file(端末メモリ) か fidx(サーバ保存) でFormDataに積む
 function _dwgSrcFd(fd){ var e=_dwgFiles[_dwgFile]; if(e&&e.file){ fd.append('file',e.file); } else if(e){ fd.append('fidx',e.fidx); } return fd; }
 function _dwgRevoke(){ _dwgURLs.forEach(u=>{try{URL.revokeObjectURL(u)}catch(e){}}); _dwgURLs=[]; }
+// 盤の艤装品(換気扇/盤内照明/保守用コンセント/スペースヒータ/テストプラグ/CH金具)は
+// 単線図・結線図に「記号として描かれない」付属品。確認ビューアでは図面上に位置が無く、
+// タップすると変な場所に◯が出て作業者が混乱する(茂泉様指摘)。これらは図面照合の対象外とし、
+// ビューアのリストから除外する(本体の結果表・付属品ゲートで員数確認する運用は不変)。
+// ※負荷の換気扇(FE/FS 3φkW=分岐遮断器で拾う)・照明分岐・コンセント分岐は対象外=除外しない。
+function _isRigItem(name,code){
+  var c=String(code||''), n=String(name||'');
+  if(/^(71091|71093|7410[0-7]|98800|79030)$/.test(c)) return true;
+  if(/盤内照明|FL-?10/.test(n)) return true;
+  if(/換気扇.*(FAN|ﾌｧﾝ|ファン|TH付|屋外|屋内|制御盤用|ｻｰﾓ|サーモ|ﾍﾞﾝﾁﾚｰﾀ|ベンチレータ)/.test(n)) return true;
+  if(/保守用.*ｺﾝｾﾝﾄ|保守用.*コンセント/.test(n)) return true;
+  if(/ｽﾍﾟｰｽﾋｰﾀ|スペースヒータ|スペースヒーター|サーモスタット/.test(n)) return true;
+  if(/ﾃｽﾄﾌﾟﾗｸﾞ|テストプラグ|CH取付|取付金具/.test(n)) return true;
+  return false;
+}
+// 盤の出所ファイル(抽出時に付与した_file/_files)。不明=全図面に表示(フォールバック=機器を消さない)。
+function _panelFiles(p){
+  if(!p) return null;
+  if(Array.isArray(p._files)&&p._files.length) return p._files.slice();
+  if(typeof p._file==='number') return [p._file];
+  return null;
+}
 function _buildDevList(){
-  const prevLen=_dvList.length;
-  _dvList=[]; let seq=0;
+  const prevLen=_dvAll.length;
+  _dvAll=[]; let seq=0;
   if(lastData&&lastData.panels){
-    // 選定後: 選定結果(rows)で照合
-    lastData.panels.forEach((p,pi)=>(p.rows||[]).forEach((r,ri)=>{
+    // 選定後: 選定結果(rows)で照合。行ごとの出所ファイル(_file)を優先、無ければ盤の出所。
+    lastData.panels.forEach((p,pi)=>{ var pff=_panelFiles(p); (p.rows||[]).forEach((r,ri)=>{
       if(r.load_detail||r.is_setcode||!r.name) return;
-      _dvList.push({seq:++seq,pi:pi,ri:ri,name:r.name,code:r.code||'',conf:r.conf||''});
-    }));
+      if(_isRigItem(r.name,r.code)) return;   // 図面に描かれない艤装品は図面照合の対象外
+      var ff=(typeof r._file==='number')?[r._file]:pff;
+      _dvAll.push({seq:++seq,pi:pi,ri:ri,name:r.name,code:r.code||'',conf:r.conf||'',files:ff});
+    }); });
   }else if(extracted&&extracted.length){
     // 抽出後・選定前: 抽出された部品(items)で照合(コードはまだ無い=空)
-    extracted.forEach((p,pi)=>(p.items||[]).forEach((it,ri)=>{
+    extracted.forEach((p,pi)=>{ var ff=_panelFiles(p); (p.items||[]).forEach((it,ri)=>{
       if(!it.name) return;
-      _dvList.push({seq:++seq,pi:pi,ri:ri,name:it.name,code:'',conf:it.unclear?'chk':''});
-    }));
+      if(_isRigItem(it.name,'')) return;      // 艤装品は図面照合の対象外
+      var iff=(typeof it._file==='number')?[it._file]:ff;
+      _dvAll.push({seq:++seq,pi:pi,ri:ri,name:it.name,code:'',conf:it.unclear?'chk':'',files:iff});
+    }); });
   }
   // 機器数が変化したらseq採番がズレるので位置/消し込みをリセット
-  if(_dvList.length!==prevLen){ _dwgPos={}; _dwgChk={}; }
-  _buildShortLabels();
+  if(_dvAll.length!==prevLen){ _dwgPos={}; _dwgChk={}; }
+  _dvApplyFilter();
+}
+// 「開いている図面(_dwgFile)に載る機器だけ」を表示用リスト(_dvList)に抽出する。
+// その図面以外の機器(別図面の外形図で拾った換気扇/照明/コンセント等)は出さない=作業者の混乱を防ぐ。
+function _dvApplyFilter(){
+  _dvList=_dvAll.filter(function(d){ return !d.files || d.files.indexOf(_dwgFile)>=0; });
+  _buildShortLabels();   // ラベル(TR1/VCB2…)はその図面の機器で採番
 }
 // 【抽出時に保存したHV位置を使う】抽出結果(extracted)の item.pos(記号検出で画素正確)を
 // _dwgPos へ種別(canon)+順で割当て。これで受変電HVは◯が正確な位置に出る(確認の信用担保)。
@@ -641,7 +674,7 @@ function _seedStoredPositions(){
     if(it&&it.pos&&typeof it.pos.x==='number'){ var c=_dwgCanon(it.name||''); if(c){ (byCanon[c]=byCanon[c]||[]).push(it.pos); } }
   }); });
   var used={};
-  _dvList.forEach(function(d){
+  _dvAll.forEach(function(d){
     if(_dwgPos[d.seq]) return;
     var c=_dwgCanon(d.name); if(!c) return;
     var q=byCanon[c]; if(!q||!q.length) return;
@@ -652,7 +685,7 @@ function _seedStoredPositions(){
 }
 // 図面上の短い英字ラベル: 種別コード+連番(TR1/VCB/LBS2…)。種別不明(2次盤の表機器等)は番号。
 function _buildShortLabels(){
-  _dwgShort={}; var cnt={}, tot={};
+  var cnt={}, tot={};
   _dvList.forEach(function(d){ var c=_dwgCanon(d.name); if(c)tot[c]=(tot[c]||0)+1; });
   _dvList.forEach(function(d){ var c=_dwgCanon(d.name);
     if(c){ cnt[c]=(cnt[c]||0)+1; _dwgShort[d.seq]=c+(tot[c]>1?cnt[c]:''); }
@@ -679,8 +712,8 @@ async function toggleDrawing(){
     alert('図面データが見つかりません。\nお手数ですが、同じ図面をもう一度「図面をアップロード」から選び直してください。選定結果はそのまま使えます。');
     return;
   }
-  _buildDevList(); _seedStoredPositions();   // 抽出時に保存したHV位置(記号検出)を読込=HVは◯が正確
   _dwgFile=0; _dwgPage=0; _dwgPlaceMode=false; _dwgMarkOn=false; _dwgMarks={};
+  _buildDevList(); _seedStoredPositions();   // 抽出時に保存したHV位置(記号検出)を読込=HVは◯が正確
   p=document.createElement('div'); p.id='dwgPane';
   p.style.cssText='position:fixed;inset:0;background:#f7f5ef;z-index:9999;display:flex;flex-direction:column';
   const fopts=_dwgFiles.map((f,i)=>'<option value="'+i+'">'+esc(f.name)+'</option>').join('');
@@ -740,6 +773,8 @@ function _dwgNameStyle(seq){
 }
 async function dwgSetFile(i){
   _dwgFile=i|0; _dwgPage=0; _dwgPages=1;
+  _dvApplyFilter();            // この図面に載る機器だけにリストを絞る
+  _dwgRenderList(); _dwgUpdProg();   // リスト・進捗をこの図面の機器で再描画
   try{ const fd=_dwgSrcFd(new FormData());
     const r=await fetch('/api/pageinfo',{method:'POST',body:fd}); const j=await r.json(); _dwgPages=(j&&j.pages)||1;
   }catch(e){}
