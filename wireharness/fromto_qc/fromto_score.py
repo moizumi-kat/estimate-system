@@ -1147,8 +1147,9 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     # 選択(切替)SW 43/CS/COS/SS。canon後は '43104'/'43-104'/'CS…' 等。device-levelで畳む(上記 _SEL_DEVLEVEL)。
     _SEL = re.compile(r'^(43S?|CS|COS|SS)(?:\d|-|$)')
     # 補助リレー(RU4S/RU2S=AXR)。接点ピンが図面で解決不能→device-levelで畳む(上記 _AXR_DEVLEVEL)。
-    # まず 86X/52X のみ(検証後に 30X/28X/FX/BZX/ALX/LTX 等へ拡張)。canon後は '86X104'/'52X104' 等。
-    _AXR = re.compile(r'^(86X|52X)\d')
+    # 全AXRリレー名(全盤DXF走査で確認: これらの名前は全てAXRリレーのコイル/接点=別機器と衝突なし。
+    # 'OTHER'=PARTS/TYPE空は同一リレーの接点記号)。86X/52Xは0bc-166で検証済、他は0bc-167で盤別に検証。
+    _AXR = re.compile(r'^(86X|52X1?|30X|28X|FX|BZX|ALX|LTX|ELX|SPDX|CX|TX)\d')
     _BTN = re.compile(r'^(ON|OFF|BS|BT|PB|PBS|入|切)')
     _LET_NONCE = [0]
 
