@@ -664,8 +664,10 @@ def _emu_wiring(draw_paths):
     # 電圧センス用 CP の極数(2P=1φ3W / 3P=3φ)を検出。CP-<n> が 2P なら N相は TB-C から取り(CP:4は
     # T相=P3)、3P なら従来どおり CP:2/4/6=R/N/T→P1/P2/P3。手本裏取り: 1φ3W(CP30-BA 2P)=025/139
     # 〔CP:2→P1・TB-C:<n>N→P2・CP:4→P3〕、3φ(CP 3P)=5-12073〔CP:2/4/6→P1/P2/P3〕。極不明は3φ(既存)。
+    # CPは外形図(G系列)に在る盤がある(025=G002のみ)。採点の draw_paths は skel/seq/D0*でG非含のため、
+    # ユニット検出と同じ gpaths(G図面)も併せて走査する(G欠落で3φ誤既定に落ちる不具合の回避)。
     cp_pole = {}
-    for p in (draw_paths or []):
+    for p in sorted(set(draw_paths or []) | set(gpaths)):
         try:
             doc = ezdxf.readfile(p)
         except Exception:
