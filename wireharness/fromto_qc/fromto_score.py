@@ -678,6 +678,9 @@ _SEL_DEVLEVEL = True
 # なるなら機器単位でよい)。選択SW(_SEL)・表示灯(_LAMP)と同型で device-level=加点のみ=母体不変=回帰ゼロ構造的。
 # 増分hitは手本で1本ずつ本物(リレーが実ネットを共有)か検証(◎誤答ゼロ)。まず86X/52Xから(他AXRは検証後に拡張)。
 _AXR_DEVLEVEL = True
+# タイマ(2T/2A/2B=TM)の接点を機器単位で畳む。手本は各タイマ1接点のみ使用(瞬時/限時の別配線なし)で
+# 機能的◎誤答なしを裏取り済(0bc-171)。茂泉様承認。device-level=加点のみ=母体不変=回帰ゼロ構造的。素の'2'は21/27と衝突で除外。
+_TMR_DEVLEVEL = True
 # 接地TB端子の回路(端子'401E'→401)を present/hit 候補に加える(接地 回路E→BOX の採点取りこぼし解消)。A/B用・既定ON。
 _TB_EARTH_TERMCIRC = True
 # 主回路の引込/母線給電 TB-<台>:<g>R→MCCB:1 で、本番TB端点に相手(遮断器)回路ノードを追加(端子'1R'に
@@ -1150,6 +1153,9 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     # 全AXRリレー名(全盤DXF走査で確認: これらの名前は全てAXRリレーのコイル/接点=別機器と衝突なし。
     # 'OTHER'=PARTS/TYPE空は同一リレーの接点記号)。86X/52Xは0bc-166で検証済、他は0bc-167で盤別に検証。
     _AXR = re.compile(r'^(86X|52X1?|30X|28X|FX|BZX|ALX|LTX|ELX|SPDX|CX|TX)\d')
+    # タイマ(MS4SC/MS4SY/MS4SF=TM)。接点未解決＋手本は各タイマ1接点のみ使用(瞬時/限時の別配線なし・裏取り済)→
+    # device-levelで畳む(選択SW/AXRと同型)。素の'2'は他盤の21/27(保護リレー)と衝突し得るため除外。茂泉様承認(2026-12-15)。
+    _TMR = re.compile(r'^(2T|2A|2B)\d')
     _BTN = re.compile(r'^(ON|OFF|BS|BT|PB|PBS|入|切)')
     _LET_NONCE = [0]
 
@@ -1169,7 +1175,7 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
         # present-miss になる(生産実測ではRL-GLは同一ネット＝実配線は正・端子名のみ食い違う測定
         # アーチファクト)。表示灯は機器単位で照合する(茂泉様確定2026-12・機能等価)。device-level は
         # (ns,ft_)ネットの上位集合＝hit単調非減少＝母体(node_primary)不変の加点のみ＝回帰ゼロ。
-        if dev_level or ft_ == '' or (_LAMP_DEVLEVEL and _LAMP.match(str(ns))) or (_RRY_DEVLEVEL and _RRY.match(str(ns))) or (_SEL_DEVLEVEL and _SEL.match(str(ns))) or (_AXR_DEVLEVEL and _AXR.match(str(ns))):
+        if dev_level or ft_ == '' or (_LAMP_DEVLEVEL and _LAMP.match(str(ns))) or (_RRY_DEVLEVEL and _RRY.match(str(ns))) or (_SEL_DEVLEVEL and _SEL.match(str(ns))) or (_AXR_DEVLEVEL and _AXR.match(str(ns))) or (_TMR_DEVLEVEL and _TMR.match(str(ns))):
             # 『端子番号は入力済み』前提: 端子番号は所与とみなし機器単位で照合(診断用の上限)。
             # _dev_resolve=PARTS別名(1:1)＋略称部分一致で手本の人呼称を本番機器名へ正規化。
             dn_ = set(dev2nets.get(_dev_resolve(ns), set()))
