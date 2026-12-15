@@ -1815,7 +1815,10 @@ def _remote_tr_alx(draw_paths):
             dev = a.get('DEVICE', ''); dv1 = str(a.get('DEVICE1', '')).strip()
             if dev == 'R-TR':
                 has_rtr = True
-            if dev == 'R-RY' and re.fullmatch(r'R\d+', dv1):
+            # R-RY の DEVICE1 は 'R1'(受変電/検出器) だけでなく '3R18-1'(リモコン/分電盤) 形式もある。
+            # 旧判定(R\d+)は '3R18-1' に非マッチ→has_rry=False→下の過剰結線(全X_RY_NO遮断器→R-TR)が
+            # 誤発火(025/139で◎誤答)していた。両形式を拾い、R-RYのある盤では過剰結線を抑制する。
+            if dev == 'R-RY' and re.fullmatch(r'\d*R\d+(-\d+)?', dv1):
                 has_rry = True
             if dev == 'ALX' and re.fullmatch(r'\d+', dv1):
                 alx.add(dv1)
