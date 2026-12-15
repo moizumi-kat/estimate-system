@@ -693,10 +693,10 @@ async function toggleDrawing(){
        '<span id="dwgPg" style="font-size:12px;min-width:84px;text-align:center"></span>'+
        '<button onclick="dwgNav(1)" style="padding:4px 10px;border:0;border-radius:5px;cursor:pointer">▶</button>'+
      '</span>'+
-     '<button id="dwgLoc" onclick="dwgAutoPos()" style="margin-left:6px;background:#e0a000;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">📍 位置を計算</button>'+
+     '<span id="dwgPosInfo" style="margin-left:8px;font-size:12px;color:#ffe9a6"></span>'+
      '<button onclick="toggleDrawing()" style="margin-left:auto;background:#c0504d;color:#fff;border:0;padding:5px 12px;border-radius:6px;font-weight:600;cursor:pointer">閉じる</button>'+
    '</div>'+
-   '<div style="font-size:11px;color:#7a5c1a;background:#fffbe9;padding:5px 10px"><b>右のリストで機器をタップ</b>すると、その場所に<b style="color:#e00000">◯と記号</b>が出ます（受変電は抽出時に位置を記録済み＝正確）。2次盤の表機器は「<b>📍 位置を計算</b>」でAIが配置します。「<b>確認</b>」で<b style="color:#1565c0">青</b>のまま表示継続。<b>全部が青＝漏れなく確認完了</b>。 <b id="dwgProg" style="color:#2e7d46">確認 0 / '+_dvList.length+'</b></div>'+
+   '<div style="font-size:11px;color:#7a5c1a;background:#fffbe9;padding:5px 10px">図面を開くと<b>位置は自動で準備</b>されます（受変電は抽出時に画素正確に記録済み）。<b>リストで機器をタップ</b>すると、その場所に<b style="color:#e00000">◯と記号</b>が出ます（別図面の機器はその図面へ自動で切替わります）。「<b>確認</b>」で<b style="color:#1565c0">青</b>のまま表示継続。<b>全部が青＝漏れなく確認完了</b>。 <b id="dwgProg" style="color:#2e7d46">確認 0 / '+_dvList.length+'</b></div>'+
    '<div id="dwgSymInfo" style="display:none;font-size:11px;color:#0d47a1;background:#e8f1fb;padding:5px 10px;border-top:1px solid #c7ddf3"></div>'+
    '<div id="dwgBody" style="flex:1;display:flex;min-height:0">'+
      '<div id="dwgImgWrap" style="flex:1 1 62%;position:relative;overflow:auto;background:#e8e8e8;min-width:0">'+
@@ -719,7 +719,7 @@ function _dwgRenderList(){
     '<th style="position:sticky;top:0;background:#1e3a28;color:#fff;padding:5px">確認</th></tr></thead><tbody>';
   _dvList.forEach(d=>{
     const ck=!!_dwgChk[d.seq];
-    h+='<tr id="dv'+d.seq+'" onclick="dwgSelDev('+d.seq+')" style="cursor:pointer;border-bottom:1px solid #eee">'+
+    h+='<tr id="dv'+d.seq+'" onclick="dwgPickDev('+d.seq+')" style="cursor:pointer;border-bottom:1px solid #eee">'+
        '<td style="text-align:center;font-weight:800;padding:4px">'+d.seq+'</td>'+
        '<td style="padding:4px">'+esc(d.name).slice(0,42)+'</td>'+
        '<td style="text-align:center;font-family:monospace;padding:4px">'+esc(d.code||'—')+'</td>'+
@@ -760,6 +760,7 @@ async function dwgShowPage(){
     if(!r.ok){ img.removeAttribute('src'); return; }
     const b=await r.blob(); const u=URL.createObjectURL(b); _dwgURLs.push(u); img.src=u;
   }catch(e){}
+  _dwgAutoPosFile();   // この図面ページの未位置機器を自動で位置付け(ボタン不要・1回だけ)
 }
 // 図面上のマーカー描画。【クリックした機器(選択中)と「確認」済みの機器だけ】◯+記号ラベルを表示する。
 // 確認済みは表示され続ける(消し込みの進捗が見える)。番号ピンは出さない=◯と記号のみ(茂泉様要望)。
@@ -870,30 +871,30 @@ async function _dwgAutoHV(silent){
   return placed;
 }
 // メイン: この図面に自動で位置付け。①受変電HV記号=画素正確(無料) ②残り(2次盤の表機器等)=タイル分割Vision。
-async function dwgAutoPos(){
-  const btn=document.getElementById('dwgLoc');
-  if(!_dvList.length){ alert('機器リストがありません。'); return; }
-  if(btn){btn.disabled=true;btn.textContent='位置を計算中…';}
-  var hv=0, ai=0;
+// 図面を開いた/切替えた時に、その図面の未位置機器を自動で位置付け(ボタン不要)。
+// 受変電HVは抽出時に保存済み(seed)。残り(2次盤の表機器)はタイル分割Visionで配置。
+// 図面(ファイル)単位で1回だけ実行=無駄なVision呼び出しを避ける。silentなのでアラートは出さない。
+let _dwgPosed={};   // "file:page" -> true  その図面ページの自動位置付けを実行済み
+async function _dwgAutoPosFile(){
+  if(!_dvList||!_dvList.length) return;
+  var key=_dwgFile+':'+_dwgPage;
+  if(_dwgPosed[key]) { _dwgDrawMarks(); return; }
+  _dwgPosed[key]=true;
+  // 受変電HVで未取得が残っていれば記号検出で補完(抽出時に取れていれば呼ばない)
+  try{ if(_dvList.some(function(d){return _dwgCanon(d.name)&&!_dwgPos[d.seq];})) await _dwgAutoHV(true); }catch(e){}
+  var todo=_dvList.filter(function(d){return !_dwgPos[d.seq];});   // 残り=2次盤の表機器等
+  var info=document.getElementById('dwgPosInfo');
+  if(!todo.length){ if(info)info.textContent=''; _dwgDrawMarks(); return; }
+  if(info)info.textContent='位置を準備中…';
   try{
-    // ① HV記号: 抽出時に保存済みの位置で未取得のHVが残っていれば記号検出で補完(全部済なら呼ばない=無駄打ちしない)
-    var hvTodo=_dvList.some(function(d){ return _dwgCanon(d.name) && !_dwgPos[d.seq]; });
-    hv=hvTodo ? await _dwgAutoHV(true) : 0;
-    const todo=_dvList.filter(d=>!_dwgPos[d.seq]);    // ② 残り=2次盤の表機器・未検出記号=AI(タイル分割)
-    if(todo.length){
-      if(btn)btn.textContent='AIで位置を計算中…('+todo.length+'件)';
-      const fd=_dwgSrcFd(new FormData()); fd.append('page',_dwgPage);
-      fd.append('names',JSON.stringify(todo.map(d=>({i:d.seq,name:d.name}))));
-      const r=await fetch('/api/locate',{method:'POST',body:fd}); const j=await r.json();   // 既定=タイル分割
-      const pos=(j&&j.pos)||[];
-      pos.forEach(p=>{ if(_dvList.find(x=>x.seq===p.i)) _dwgPos[p.i]={file:_dwgFile,page:_dwgPage,x:p.x,y:p.y,acc:'ai'}; });
-      ai=pos.length;
-    }
-    _dwgDrawMarks();
-    var got=hv+ai, rest=_dvList.filter(d=>!_dwgPos[d.seq]).length;
-    alert('位置を計算しました（'+got+'件）。\n右のリストで機器をタップすると、その場所に◯と記号が出ます。\n「確認」を押すと青で表示され続けます。'+(rest?('\n※この図面で未検出: '+rest+'件（別ページの可能性／表の機器は表でご確認を）'):''));
-  }catch(e){ alert('位置の計算に失敗しました: '+e); }
-  finally{ if(btn){btn.disabled=false;btn.textContent='📍 位置を計算';} }
+    var fd=_dwgSrcFd(new FormData()); fd.append('page',_dwgPage);
+    fd.append('names',JSON.stringify(todo.map(function(d){return {i:d.seq,name:d.name};})));
+    var r=await fetch('/api/locate',{method:'POST',body:fd}); var j=await r.json();   // 既定=タイル分割
+    var pos=(j&&j.pos)||[];
+    pos.forEach(function(p){ if(_dvList.find(function(x){return x.seq===p.i;})) _dwgPos[p.i]={file:_dwgFile,page:_dwgPage,x:p.x,y:p.y,acc:'ai'}; });
+  }catch(e){ _dwgPosed[key]=false; }   // 失敗時は次回再試行できるよう戻す
+  if(info)info.textContent='';
+  _dwgDrawMarks();
 }
 // 記号で着色: サーバで記号をテンプレート照合→機器だけ色分けしたページ画像を取得して表示(advisory)。
 // 抽出・選定には一切影響しない。もう一度押すと元の図面に戻る。
@@ -1056,6 +1057,11 @@ async function _goToDev(d){
     if(ps.page!==_dwgPage){ _dwgPage=ps.page; await dwgShowPage(); }
   }
   dwgSelDev(d.seq);
+}
+// リスト/ピンのタップ入口。機器の位置が別の図面/ページにあれば、そこへ切替えてから選択＝◯が必ず出る。
+async function dwgPickDev(seq){
+  var d=_dvList.find(function(x){return x.seq===seq;});
+  if(d && _dwgPos[d.seq]) { await _goToDev(d); } else { dwgSelDev(seq); }
 }
 function dwgSelDev(seq){
   var prev=_dwgCur; _dwgCur=seq;
