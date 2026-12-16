@@ -4849,12 +4849,28 @@ def _symmark_core(fn, data, idx, tset='', czoom=0.0):
     import cv2, numpy as np
     def _render(z): return _page_png(fn, data, idx, zoom=z)
     try:
-        # 1) 校正セットの選定(未指定時): base描画で quick_set(dense)。設計事務所ごとに記号形が違うため。
+        # 1) 校正セットの選定(未指定時): 複数倍率×箱記号テンプレ多種で選ぶ(pick_set_box)。
+        #    単一TRスコア(quick_set)だと別事務所のTRが偶然高く当たり誤選択していた
+        #    (実測: E-003でaxs誤選択→CH×31過検出・HV位置ゼロ。正しいsekisuiは箱記号7種が当たる)。
         if not tset:
-            base=_render(2.0)
-            if base is None: return {'ok':False,'reason':'no_page','marks':[]}
-            try: tset,_qs=_sd.quick_set(base)
-            except Exception: tset='default'
+            import cv2, numpy as np
+            _grays=[]
+            for _z in (2.0, 2.12):
+                _pz=_render(_z)
+                if _pz is None: continue
+                _im=cv2.imdecode(np.frombuffer(_pz,np.uint8),cv2.IMREAD_COLOR)
+                if _im is not None: _grays.append(cv2.cvtColor(_im,cv2.COLOR_BGR2GRAY))
+            if not _grays: return {'ok':False,'reason':'no_page','marks':[]}
+            try:
+                _bs=_sd.pick_set_box(_grays)
+                # 箱記号が1種も強く当たらない時は従来のTR方式にフォールバック(新事務所/低品質図面の保険)
+                if _bs[1] >= 1:
+                    tset=_bs[0]
+                else:
+                    try: tset,_qs=_sd.quick_set(_render(2.0))
+                    except Exception: tset='default'
+            except Exception:
+                tset='default'
         setarg=None if (not tset or tset=='default') else tset
         # 2) 描画倍率の自動校正(未指定時): 代表テンプレ(scale1.0)の相関和がピークになる倍率を採る。
         #    テンプレは案件ごとに切出し倍率が微妙に違い、倍率がズレると検出0になるため必須(実測: 2.08がピーク)。

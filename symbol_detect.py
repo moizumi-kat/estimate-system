@@ -284,6 +284,50 @@ def best_set(png_bytes, hi_th=0.85):
         return 'default'
 
 
+def pick_set_box(grays, box_scale=0.5, strong_th=0.6):
+    """【ロバストなセット選定】複数倍率の図面グレー画像(grays)に対し、各セットの『箱記号テンプレ』
+    (TR/VCB/LBS/VT/VCT/SC/SR/VCS/DS)が強く当たる種類数で選ぶ。
+    単一TRスコア(quick_set)だと別事務所のTRが偶然高く当たり誤選択する(実測: E-003でaxsを誤選択→
+    CH×31の過検出・HV位置ゼロ。正しいsekisuiは箱記号7種が当たる)。箱記号が複数種当たるセット=
+    その図面の設計事務所フォーマット、という決定的な判別。
+    高速化: box_scale で画像・テンプレを等倍縮小して照合(大画像のmatchTemplateを約4倍速に・選定用途は
+    画素精度不要)。戻り: (set名, strong種類数, スコア和)。grays空/cv2無しは ('default',0,0.0)。"""
+    if not available() or not grays:
+        return ('default', 0, 0.0)
+    try:
+        import cv2
+        BOX = ('TR', 'VCB', 'LBS', 'VT', 'VCT', 'SC', 'SR', 'VCS', 'DS')
+        gs = []
+        for g in grays:
+            gs.append(cv2.resize(g, None, fx=box_scale, fy=box_scale, interpolation=cv2.INTER_AREA) if box_scale != 1.0 else g)
+        best = ('default', -1, -1.0)
+        for s in list_sets():
+            ts = None if s == 'default' else s
+            try:
+                tpls = _load(ts)['tpls']
+            except Exception:
+                continue
+            strong = 0; ssum = 0.0
+            for k in BOX:
+                if k not in tpls:
+                    continue
+                tg = tpls[k]['g']
+                if box_scale != 1.0:
+                    tg = cv2.resize(tg, None, fx=box_scale, fy=box_scale, interpolation=cv2.INTER_AREA)
+                mx = 0.0
+                for g in gs:
+                    if tg.shape[0] < g.shape[0] and tg.shape[1] < g.shape[1]:
+                        mx = max(mx, float(cv2.matchTemplate(g, tg, cv2.TM_CCOEFF_NORMED).max()))
+                if mx >= strong_th:
+                    strong += 1
+                ssum += mx
+            if (strong, ssum) > (best[1], best[2]):
+                best = (s, strong, ssum)
+        return best
+    except Exception:
+        return ('default', 0, 0.0)
+
+
 def quick_set(png_bytes, scales=(0.85, 0.92, 1.0, 1.08, 1.15)):
     """best_set の高速版: 各セットの代表テンプレ(TR優先・無ければ最初の1種)だけを数スケール照合し、
     最も高いスコアのセット名とスコアを返す。多ページ走査で「どのページが受変電単線図か/どのセットか」を
