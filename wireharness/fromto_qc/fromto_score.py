@@ -896,6 +896,14 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
     if not seq:
         return [], {}, set(), {}
     skel = _skel_paths(seiban_dir)
+    # 【2026-12 主回路draws削除バグ修正】main_circuit.generate は『完成化後』の seq/skel を
+    # 参照していたが、完成化の一時ディレクトリは下の finally で rmtree 済み→削除済みパスを読む→
+    # 完成化対象だった主回路図(電動機の 51/52 等)が読めず、モータフィーダ 51→TB が mcw から
+    # 丸ごと欠落していた(実測 1-12188-133: 51301-304→TB が未命中=xnets空)。main_circuit は
+    # DEVICE ブロックを読むだけで完成化(ブランク端子補完)は不要なので、『完成化前の元パス』で
+    # 生成する。元ファイルは削除されないので安全。回帰は全製番A/Bで実測。
+    _seq_orig, _skel_orig = list(seq), list(skel)
+    _MC_ORIG = os.environ.get('MC_ORIG_PATHS', '1') not in ('0', '')  # A/B用トグル(既定=修正ON)
     # 2人目: トレース前に図面を完成化(リレーコイル等の型式端子補完)。端子が増えた図面のみ一時完成版に
     # 差し替え(ブランク端子の無い盤は元ファイル=不変=回帰ゼロ)。0bc-144/146。
     import shutil as _sh
@@ -1005,7 +1013,8 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
             # skel/D0*(受変電・制御盤の主回路図)に加え、seq(展開接続図 H00x)も渡す。
             # 分電盤は主回路・遠方監視とも H00x にあり、skel/D0* が無い(seqのみ)ため。
             # 監視結線は X_RY_NO 符号を持つ盤のみ生成＝他盤は不変(回帰は実測で確認)。
-            draws = sorted(set(skel) | set(seq) |
+            _mc_skel, _mc_seq = (_skel_orig, _seq_orig) if _MC_ORIG else (skel, seq)
+            draws = sorted(set(_mc_skel) | set(_mc_seq) |
                            set(glob.glob(os.path.join(seiban_dir, '図面データ_*D0*.DXF'))) |
                            set(glob.glob(os.path.join(seiban_dir, '図面データ_*D0*.dxf'))))
             mcw = _mc.generate(draws, seiban=os.path.basename(seiban_dir.rstrip('/')).split('_')[0])
