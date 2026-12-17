@@ -4744,6 +4744,11 @@ LOCATE_TILE_PROMPT="""あなたは配電盤図面を読む専門家です。こ�
 下の「機器リスト」のうち、【この切り出し画像の中に実際に写っている】機器だけについて、
 この切り出し画像の左上を(0,0)・右下を(100,100)とした割合で、機器シンボル(記号)または
 その機器名ラベルの中心 (x,y) を返してください。
+【表形式(分電盤・盤リスト)の機器が最重要・精密に】分電盤/制御盤リストは「1行＝1機器(1回路)」の表です。
+似た行が多数並ぶので、機器名の【回路番号(例 1L1,L-02,2M1)・負荷名称(事務室/EV等)・容量(280VA等)・極数】が
+【完全に一致するその行】を特定し、その【行の中央(縦位置)】の (x,y) を返してください。
+・行を取り違えない(1行でも上下にズラさない)。一致する行が見つからなければ出力しない(近い行で代用しない)。
+・表のセルの罫線(横線)を手がかりに、機器名が書かれている行の中心の縦位置を正確に取る。
 ・この画像に写っていない機器は出力しない(推測で置かない)。
 ・端で見切れている機器は出力しない(中心が画像内にある機器だけ)。
 出力は {"pos":[{"i":番号,"x":数値,"y":数値}, ...]} のJSONのみ。
@@ -4826,10 +4831,15 @@ def api_locate():
         except Exception as e:
             return jsonify(ok=False,pos=[],error=str(e)[:120])
     # --- tiled(既定): 格子に分割し各タイルで局所位置→ページ%へ写像→重複は最も中央のものを採用 ---
-    try: cols=max(1,min(4,int(request.form.get('cols','3') or 3)))
-    except Exception: cols=3
-    try: rows=max(1,min(4,int(request.form.get('rows','2') or 2)))
-    except Exception: rows=2
+    # 【表形式(分電盤/盤リスト)は行が密なので細かく分割】タイルを小さくするほどVisionの座標精度が上がる(§10-6)。
+    #  機器数が多いページ(=表が多い)ほど自動で細かくする。cols/rowsをフロントから明示指定した場合はそれを優先。
+    _n=len(names)
+    _dc = 4 if _n>40 else (4 if _n>24 else 3)
+    _dr = 4 if _n>40 else (3 if _n>24 else 2)
+    try: cols=max(1,min(5,int(request.form.get('cols', _dc) or _dc)))
+    except Exception: cols=_dc
+    try: rows=max(1,min(5,int(request.form.get('rows', _dr) or _dr)))
+    except Exception: rows=_dr
     ov=0.08  # タイル境界で見切れた機器を隣タイルが拾えるよう少し重ねる
     best={}   # i -> {x,y,margin}
     try:
