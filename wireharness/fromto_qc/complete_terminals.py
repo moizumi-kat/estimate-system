@@ -245,6 +245,55 @@ def complete_dxf(in_path, out_path):
 
 
 _TRACE_COMPLETE = True   # トレース前に完成化(リレーコイル等の型式端子補完)を適用。A/B用トグル(既定ON)。
+# 押しボタン(PBS等)の端子補完。空欄TERMINALに登録接点ピン(contact_inventory)を書く。環境変数
+# PUSH_COMPLETE=0 で無効(A/B用)。既定ON(茂泉様確定2026-12: HW1B-M120B等の押しボタン登録を効かせる)。
+_PUSH_COMPLETE = (os.environ.get('PUSH_COMPLETE', '1') != '0')
+_PUSH_PARTS = {'PBS', 'PB'}     # 押しボタン(操作器)
+
+
+def complete_pushbuttons(doc, inv=None):
+    """2人目: 押しボタン(PBS)の空欄端子を、登録済み接点ピン(contact_inventory)で補完する。
+    各押しボタン(DEVICE,DEVICE1)の複数接点インスタンスに、登録NO→NCの順でピン対を割付ける
+    (TERMINAL1=上=対[0] / TERMINAL2=下=対[1])。既記入は不変(回帰ゼロ)。登録の無い機器は不変。
+    接点の上下向き(どちらが入出力)は図面に符号化されないが、連結(どの機器と繋がるか)は端子番号に
+    依らず回復する=build_sheetが結線できる(◎誤答ゼロ: 番号は登録値=推測でなく登録・連結は確信)。"""
+    from . import contact_inventory as _ci
+    import collections as _collections
+    inv = inv if inv is not None else _ci.load()
+    msp = doc.modelspace()
+    groups = _collections.defaultdict(list)
+    for ins in msp.query('INSERT'):
+        a = {x.dxf.tag: (x.dxf.text or '').strip() for x in (ins.attribs or [])}
+        if a.get('PARTS', '') not in _PUSH_PARTS:
+            continue
+        dev = a.get('DEVICE', '')
+        if not dev:
+            continue
+        groups[(dev, a.get('DEVICE1', ''))].append(ins)
+    written = []
+    for (dev, d1), insts in groups.items():
+        pairs = _ci.pairs_for(dev, 'NO', inv=inv) + _ci.pairs_for(dev, 'NC', inv=inv)
+        if not pairs:
+            continue
+        sym = dev + ('-' + d1 if d1 else '')
+        # 上(y大)→下 で安定順、同yはx昇順。各インスタンス=1接点に1ペア。
+        insts.sort(key=lambda i: (-round(float(i.dxf.insert.y)), round(float(i.dxf.insert.x))))
+        pi = 0
+        for ins in insts:
+            if pi >= len(pairs):
+                break
+            t1 = next((x for x in ins.attribs if x.dxf.tag == 'TERMINAL1'), None)
+            t2 = next((x for x in ins.attribs if x.dxf.tag == 'TERMINAL2'), None)
+            if t1 is None or t2 is None:
+                continue
+            if t1.dxf.text.strip() or t2.dxf.text.strip():
+                continue                      # 既記入=不変(回帰ゼロ)
+            p = pairs[pi]
+            t1.dxf.text = p[0]
+            t2.dxf.text = p[1]
+            written.append({'sym': sym, 'terminal': '%s/%s' % (p[0], p[1])})
+            pi += 1
+    return {'written': written}
 
 
 def complete_for_trace(paths):
@@ -265,7 +314,8 @@ def complete_for_trace(paths):
         try:
             doc = ezdxf.readfile(p)
             rel = complete_relays(doc)       # コイル等の型式端子を補完(接点は書かず不備)
-            if rel['written']:
+            pb = complete_pushbuttons(doc) if _PUSH_COMPLETE else {'written': []}
+            if rel['written'] or pb['written']:
                 if tmp is None:
                     tmp = tempfile.mkdtemp(prefix='htrace_')
                 op = os.path.join(tmp, os.path.basename(p))

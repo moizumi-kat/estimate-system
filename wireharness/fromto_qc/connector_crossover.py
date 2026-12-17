@@ -537,6 +537,7 @@ def generate_edge(routed, panel_of, skel_paths=None, seq_paths=None):
 
     cross = collections.defaultdict(set)
     conf_cap = set()        # 盤桁未確定(フォールバック帯='#'付き)が絡む号線→○止め(◎誤答ゼロ)
+    panel_nums = collections.defaultdict(set)   # 号線→跨いだ物理盤番号の集合
     for w in wires:
         g = w.get('gousen')
         if not g or g in COLORS:
@@ -555,8 +556,22 @@ def generate_edge(routed, panel_of, skel_paths=None, seq_paths=None):
             # 1盤の過分割の可能性(例 4-21088=実質1盤を2帯に割る)→◎にせず○止め(要確認)。
             if '#' in str(pp) or '#' in str(pq):
                 conf_cap.add(g)
-    return _finalize_cross(dict(cross), wires, bases, skel_paths, seq_paths,
-                           conf_cap=conf_cap)
+            # 面ID(箱N/扉N)から物理盤番号を抽出(箱扉渡りと盤間渡りの区別用)。
+            for face in (str(pp), str(pq)):
+                mnum = re.search(r'(\d+)', face)
+                panel_nums[g].add(mnum.group(1) if mnum else face)
+    # 箱⇔扉渡り(同一盤番号のみ=箱Nと扉N間)は、コネクタか直接配線かが案件仕様依存(茂泉様確定
+    # 2026-12: 中パネル-扉間のコネクタは少数・仕様で決まる)→◎にせず○止め(確認ゲート)。盤間渡り
+    # (複数盤番号)は従来どおりコネクタ(◎)。
+    box_door = set()
+    for g, nums in panel_nums.items():
+        if len(nums) == 1:
+            conf_cap.add(g)
+            box_door.add(g)
+    out = _finalize_cross(dict(cross), wires, bases, skel_paths, seq_paths,
+                          conf_cap=conf_cap)
+    out['box_door'] = sorted(box_door)   # 箱扉渡り(確認ゲート対象)の号線
+    return out
 
 
 def _face_key(f):

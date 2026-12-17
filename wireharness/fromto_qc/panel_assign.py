@@ -25,6 +25,9 @@ _LAYOUT_GLOBS = ('図面データ_*D0*.DXF', '図面データ_*D0*.dxf',
 
 _X_GAP = 180.0      # この幅以上のX空白を板金箱(セクション)境界とみなす(盤間空白≈235-350>盤内間隔)
 _X_PAD = 100.0      # 帯端のあそび
+# 8サブ面モデル(箱体/扉ブロックINSERTを面の正)を使う。環境変数 BOX_FACE_MODEL=0 で従来の
+# x帯+TB盤桁へ戻す(A/B用)。既定ON(茂泉様確定2026-12)。
+_BOX_FACE_MODEL = (os.environ.get('BOX_FACE_MODEL', '1') != '0')
 
 
 def _layout_paths(seiban_dir):
@@ -77,6 +80,79 @@ def _layout_devices(path):
     return out
 
 
+# 箱体ブロック(内部配置図の一体箱体): InnerBox=箱内 / DoorBox=扉。各INSERT=1物理面。
+# 茂泉様確定2026-12: 扉Nと箱内Nは同じ盤だが配線上は別扱い(扉⇔箱体にコネクタを噛ます事がある)
+# ため別管理する。面IDは '箱N'/'扉N'(Nは図面内でx昇順)。
+_BOX_RE = re.compile(r'(Inner|Door)Box', re.I)
+
+
+def _box_width(name):
+    """箱体ブロック名から幅(mm)を取る。例 'InnerBox1_60020007575...'→600 / 'DoorBox2_7002000-DL350'→700。
+    取れなければ既定600。"""
+    m = re.search(r'Box\d+[_-]?(\d{3,4})\d{3,}', str(name))
+    if m:
+        w = m.group(1)
+        return float(w[:3]) if len(w) >= 3 else 600.0
+    return 600.0
+
+
+# 扉面を矩形ブロックでなく「扉面機器配置有効エリア」テキストで区画する製番用(茂泉様確定2026-12:
+# 幅は箱体幅準拠=テキスト位置±_DOOR_HALF)。DoorBoxブロックが在る製番ではそちらを優先。
+_DOOR_AREA_RE = re.compile(r'扉面機器配置')
+_DOOR_HALF = 400.0
+
+
+def _box_faces(seiban_dir):
+    """全配置図の箱体INSERT(InnerBox/DoorBox)を面として返す。扉はDoorBoxが無ければ
+    『扉面機器配置有効エリア』テキストで区画(幅=±_DOOR_HALF)。SideBox等は面にしない。
+    戻り: {'faces': [(drawing, x0, x1, kind, fid)], 'has_box': bool}。
+      kind='箱'|'扉'、fid='箱N'|'扉N'(種別ごとに図面内x昇順でN=1..)。"""
+    raw = []        # (drawing, x0, x1, kind)
+    door_text = []  # (drawing, x)  扉面エリアのテキスト位置
+    for p in _layout_paths(seiban_dir):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        base = os.path.basename(p)
+        msp = doc.modelspace()
+        for ins in msp.query('INSERT'):
+            m = _BOX_RE.search(ins.dxf.name or '')
+            if not m:
+                continue
+            kind = '扉' if m.group(1).lower() == 'door' else '箱'
+            try:
+                x = float(ins.dxf.insert.x)
+            except Exception:
+                continue
+            w = _box_width(ins.dxf.name)
+            raw.append((base, x, x + w, kind))
+        for e in msp:
+            if e.dxftype() not in ('TEXT', 'MTEXT'):
+                continue
+            try:
+                t = e.plain_text() if e.dxftype() == 'MTEXT' else e.dxf.text
+            except Exception:
+                t = ''
+            if not _DOOR_AREA_RE.search(t or ''):
+                continue
+            try:
+                door_text.append((base, float(e.dxf.insert.x)))
+            except Exception:
+                pass
+    # DoorBoxブロックが1つも無ければ、扉面エリアのテキストを扉面として採る(幅=±_DOOR_HALF)。
+    if not any(r[3] == '扉' for r in raw):
+        for base, x in door_text:
+            raw.append((base, x - _DOOR_HALF, x + _DOOR_HALF, '扉'))
+    # 種別ごとに(図面,x)昇順で番号付け。箱N/扉Nはx昇順で同じ物理盤順に対応。
+    faces = []
+    for kind in ('箱', '扉'):
+        ks = sorted([r for r in raw if r[3] == kind], key=lambda r: (r[0], r[1]))
+        for n, (base, x0, x1, _k) in enumerate(ks, 1):
+            faces.append((base, x0, x1, kind, f'{kind}{n}'))
+    return {'faces': faces, 'has_box': bool(faces)}
+
+
 def _bands(xs):
     """X座標列 → 帯[(x0,x1)]。_X_GAP 以上の空白で切る。"""
     xs = sorted(xs)
@@ -101,7 +177,38 @@ def build_panel_model(seiban_dir):
       'has_layout': bool,
     }
     盤IDは、帯内にTB<盤>があればその盤桁(正準)、無ければ帯の連番('b1','b2'…)。
+
+    【8サブ面モデル(茂泉様確定2026-12)】配置図に箱体ブロック(InnerBox/DoorBox)が在れば、
+    各箱体INSERT=1物理面(箱N/扉N)とし、機器をx位置が属する箱体の面へ割当てる(TB盤桁の畳みは
+    使わない=4面を2盤に畳む誤りを解消)。扉N・箱内Nは別管理。箱体が無い製番は従来のx帯+TB盤桁。
     """
+    box = _box_faces(seiban_dir) if _BOX_FACE_MODEL else {'has_box': False}
+    if box['has_box']:
+        placed = {}
+        bands_out = [(x0, x1, fid) for (base, x0, x1, kind, fid) in box['faces']]
+        # 面を図面別に索引(機器は自分の在る図面の箱体でのみ判定)
+        by_draw = {}
+        for base, x0, x1, kind, fid in box['faces']:
+            by_draw.setdefault(base, []).append((x0, x1, fid))
+        # 箱N↔扉N の対応(同一物理盤・別管理): x昇順Nで対にする
+        pairs = {}
+        bx = [f for f in box['faces'] if f[3] == '箱']
+        dr = [f for f in box['faces'] if f[3] == '扉']
+        for b, d in zip(bx, dr):
+            pairs[b[4]] = d[4]
+            pairs[d[4]] = b[4]
+        for p in _layout_paths(seiban_dir):
+            base = os.path.basename(p)
+            if base not in by_draw:
+                continue
+            dev = _layout_devices(p)
+            for sym, (x, y) in dev.items():
+                for (x0, x1, fid) in by_draw[base]:
+                    if x0 - _X_PAD <= x <= x1 + _X_PAD:
+                        placed.setdefault(sym, fid)
+                        break
+        return {'placed': placed, 'bands': bands_out, 'has_layout': True,
+                'box_model': True, 'pairs': pairs}
     p = _inner_layout_path(seiban_dir)
     placed = {}
     bands_out = []
@@ -164,6 +271,42 @@ def device_panel(seiban_dir):
     """
     model = build_panel_model(seiban_dir)
     out = dict(model['placed'])
+    box_model = model.get('box_model')
+    if box_model:
+        # 【8サブ面モデル】配置図で面(箱N/扉N)が確定済み。スキマティックのみに在る機器は、
+        # 同一シート上の最寄り『配置済み機器』の面を継承(TB等・面確定済みのものを基準)。
+        placed = model['placed']
+        for p in _schem_paths(seiban_dir):
+            try:
+                doc = ezdxf.readfile(p)
+            except Exception:
+                continue
+            anchor = []       # (x, y, fid)  面確定済み機器の位置
+            devpos = []       # (sym, x, y)  未確定機器
+            for ins in doc.modelspace().query('INSERT'):
+                if not ins.attribs:
+                    continue
+                d = {a.dxf.tag: (a.dxf.text or '').strip() for a in ins.attribs}
+                dev = d.get('DEVICE', '')
+                if not dev:
+                    continue
+                sym = _nsym(dev, str(d.get('DEVICE1', '')))
+                try:
+                    x, y = ins.dxf.insert.x, ins.dxf.insert.y
+                except Exception:
+                    continue
+                if sym in placed:
+                    anchor.append((x, y, placed[sym]))
+                else:
+                    devpos.append((sym, x, y))
+            if not anchor:
+                continue
+            for sym, x, y in devpos:
+                if sym in out:
+                    continue
+                best = min(anchor, key=lambda t: (t[0] - x) ** 2 + (t[1] - y) ** 2)
+                out[sym] = best[2]
+        return out
     # 配置図に実在する盤のみ有効(TB51 等=端子台番号で盤でない盤桁を弾く=◎誤答ゼロ)。
     valid = set(str(c) for c in model['placed'].values()) or None
     # スキマティック各シートで TB<盤桁> 位置を集め、未帰属機器を最寄りTBの盤へ
