@@ -10,6 +10,7 @@
 戻り: {号線: set(機器名 or 'TB')}
 """
 import math
+import os
 import re
 import collections
 from .geometry import DrawingModel, norm, gousen_norm, UNFILLED_DEVICE1, _mk_sym
@@ -17,6 +18,19 @@ from . import terminal_db as _TDB
 
 TOL = 18
 _EXP_TB_ANNOT_TRACER = True
+# 端子行き先注記『数字＋(TBn)』のペアリング: 既定ON。
+# 1つの(TBn)ラベルが複数端子(例 MCDT1-TB2 の 3,4 / 11,12)の中央に置かれる図面では、
+# 「各(TBn)に数字1個(dx<12)」では両脇の数字が取れず端子が丸ごと脱落する(5-21071 RS→TB2[11,12])。
+# 『各数字→同バンド最寄り(TBn)』へ反転し、1:多の注記を正しく拾う(追加のみ=recall単調非減少)。
+_TB_ANNOT_NEAREST = os.environ.get('TB_ANNOT_NEAREST', '1') != '0'
+# 端子注記(TBn)の近傍に機器名テキスト(MCDTn 等)が在れば、その所属機器を端子名に接頭する。
+# 既定ON。図面が『MCDT1』+『(TB2)』と明記=設計の所属=裏取り(推測でない)。これにより
+# 端子名が手本(MCDT1-TB2)と一致し、かつ渡り判定でTB扱い除外されず盤間渡りが張れる。
+# 近傍にMCDTn等が無ければ従来どおり 'TB-{台}'(非MCDT製番は不変=構造的に回帰ゼロ)。
+_TB_ANNOT_OWNER = os.environ.get('TB_ANNOT_OWNER', '1') != '0'
+# 端子台の所属機器として接頭を許す機器名(現状MCDTのみ。制御端子台を持つ特殊ユニット)。
+_TB_OWNER_RE = re.compile(r'^(MCDT)(\d+)$')
+_TB_OWNER_MAXDIST = 800.0
 CROSS_DOT = '_crossPoint1'
 
 
@@ -604,6 +618,21 @@ def _attach_tb_annot(m, nodes, segs, find, gousen_comps):
     tbs = [(x, y, re.match(r'^\(TB(\w+)\)$', t).group(1)) for (x, y, t) in texts
            if re.match(r'^\(TB\w+\)$', t)]
     nums = [(x, y, t) for (x, y, t) in texts if re.fullmatch(r'\d+', t)]
+    # 所属機器テキスト(MCDTn 等)。(TBn)ラベルの最寄りを端子台の所属機器として接頭する。
+    owners = [(x, y, m.group(1), m.group(2)) for (x, y, t) in texts
+              if (m := _TB_OWNER_RE.match(t))]
+
+    def _tb_dev(dai, tx, ty):
+        """端子台ラベル(TBn)の所属機器を接頭した端子名を返す。近傍に所属機器が無ければ 'TB-{台}'。"""
+        if _TB_ANNOT_OWNER and owners:
+            best = None
+            for (ox, oy, base, onum) in owners:
+                d = math.hypot(ox - tx, oy - ty)
+                if d <= _TB_OWNER_MAXDIST and (best is None or d < best[0]):
+                    best = (d, base, onum)
+            if best is not None:
+                return f'{best[1]}{best[2]}-TB{dai}'
+        return f'TB-{dai}'
 
     def comp_near_g(p, tolv):
         # 注記位置の最寄り『号線に紐づく成分』を返す(笱外形成分でなく配線成分を拾う)。
@@ -616,28 +645,49 @@ def _attach_tb_annot(m, nodes, segs, find, gousen_comps):
             if d < bd:
                 bd, best = d, cc
         return best
-    for (tx, ty, dai) in tbs:
-        best = None
-        for (nx, ny, nt) in nums:
-            if abs(nx - tx) < 12 and abs(ny - ty) < 45:
-                dd = abs(ny - ty)
-                if best is None or dd < best[0]:
-                    best = (dd, nt, nx, ny)
-        if best is None:
-            continue
-        _, num, nx, ny = best
-        px, py = (tx + nx) / 2.0, (ty + ny) / 2.0
+    def _attach(dev, num, px, py):
         c = comp_near_g((px, py), TOL * 5)
         if c is None:
-            continue
+            return
         g = comp2g.get(c)
         if g is None:
-            continue
+            return
         nd = nodes.get(g)
         if nd is None:
-            continue
-        nd['members'].add((f'TB-{dai}', num, round(px, 1), round(py, 1)))
-        nd['devices'].add(f'TB-{dai}')
+            return
+        nd['members'].add((dev, num, round(px, 1), round(py, 1)))
+        nd['devices'].add(dev)
+
+    if _TB_ANNOT_NEAREST:
+        # 各数字を『同バンド(|dy|<45)の最寄り(TBn)』へ割付。1つの(TBn)が複数端子の中央に
+        # 置かれる図面でも両脇の数字を取りこぼさない。号線番号(3桁の配線名)は端子注記でない
+        # ため除外(gousen名と一致する数字は配線名=スキップ)。xは観測最大130→上限140で限定。
+        gset = set(comp2g.values())
+        for (nx, ny, num) in nums:
+            if num in gset:
+                continue
+            best = None
+            for (tx, ty, dai) in tbs:
+                if abs(ny - ty) < 45 and abs(nx - tx) < 140:
+                    dx = abs(nx - tx)
+                    if best is None or dx < best[0]:
+                        best = (dx, tx, ty, dai)
+            if best is None:
+                continue
+            _, tx, ty, dai = best
+            _attach(_tb_dev(dai, tx, ty), num, (tx + nx) / 2.0, (ty + ny) / 2.0)
+    else:
+        for (tx, ty, dai) in tbs:
+            best = None
+            for (nx, ny, nt) in nums:
+                if abs(nx - tx) < 12 and abs(ny - ty) < 45:
+                    dd = abs(ny - ty)
+                    if best is None or dd < best[0]:
+                        best = (dd, nt, nx, ny)
+            if best is None:
+                continue
+            _, num, nx, ny = best
+            _attach(_tb_dev(dai, tx, ty), num, (tx + nx) / 2.0, (ty + ny) / 2.0)
 
 
 def trace_nodes(path, tol=TOL):
