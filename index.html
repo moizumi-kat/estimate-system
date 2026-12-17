@@ -60,10 +60,11 @@ select{font-size:13px;padding:5px 6px;border:1px solid #bbb;border-radius:6px;ma
 #dwgInner .pin.sel{font-size:11px;color:#e00000}
 #dwgInner .pin.on{color:#1565c0}
 #dwgInner .pin.on.sel{font-size:11px;color:#1565c0}
-#dwgInner .blob{position:absolute;transform:translate(-50%,-50%);width:7px;height:7px;border-radius:50%;z-index:2;cursor:pointer;background:transparent;border:1px solid rgba(17,17,17,.6);transition:width .12s,height .12s,background .15s,box-shadow .15s,border-color .15s}
-#dwgInner .blob.sel{width:10px;height:10px;background:rgba(224,0,0,.22);border-color:#e00000;border-width:1.5px;box-shadow:0 0 0 1.5px rgba(224,0,0,.3);animation:bpul 1s ease-in-out infinite}
-#dwgInner .blob.on{width:10px;height:10px;background:rgba(21,101,192,.3);border-color:#1565c0;border-width:1.5px;animation:none}
-#dwgInner .blob.on.sel{width:10px;height:10px;background:rgba(21,101,192,.42);border-color:#1565c0;box-shadow:0 0 0 1.5px rgba(21,101,192,.5);animation:none}
+/* ◯は小さく=記号の1文字を囲むくらい(茂泉様)。選択=赤・確認=青で同じ小サイズ。 */
+#dwgInner .blob{position:absolute;transform:translate(-50%,-50%);width:5px;height:5px;border-radius:50%;z-index:2;cursor:pointer;background:transparent;border:1px solid rgba(17,17,17,.6);transition:background .15s,box-shadow .15s,border-color .15s}
+#dwgInner .blob.sel{width:7px;height:7px;background:rgba(224,0,0,.18);border-color:#e00000;border-width:1px;animation:bpul 1s ease-in-out infinite}
+#dwgInner .blob.on{width:7px;height:7px;background:rgba(21,101,192,.28);border-color:#1565c0;border-width:1px;animation:none}
+#dwgInner .blob.on.sel{width:7px;height:7px;background:rgba(21,101,192,.4);border-color:#1565c0;border-width:1px;animation:none}
 @keyframes bpul{0%,100%{opacity:.7}50%{opacity:1}}
 #dwgInner .callout{position:absolute;transform:translate(10px,-50%);background:#c0392b;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;white-space:nowrap;z-index:7;box-shadow:0 1px 5px rgba(0,0,0,.35);pointer-events:none;display:none}
 /* 記号検出の枠(advisory)。既定は淡色、選択部品に一致する記号だけ .hot で強調。 */
@@ -71,7 +72,7 @@ select{font-size:13px;padding:5px 6px;border:1px solid #bbb;border-radius:6px;ma
 #dwgInner .symk.hot{z-index:4;border-width:3px;box-shadow:0 0 0 2px rgba(255,255,255,.85);animation:bpul 1s ease-in-out infinite}
 /* 図面上のラベル(◯の隣・衝突回避で配置)。状態色: 既定黒/選択赤/確認済青。 */
 /* ラベルは小さく・囲みなし(背景/枠なし)=下の記号/文字を隠さない。白フチ(text-shadow)で可読性確保 */
-#dwgInner .dlabel{position:absolute;font-size:9px;line-height:1.2;font-weight:700;color:#222;background:none;padding:0;white-space:nowrap;z-index:5;cursor:pointer;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 2px #fff,0 0 2px #fff}
+#dwgInner .dlabel{position:absolute;font-size:8px;line-height:1.1;font-weight:700;color:#222;background:none;padding:0;white-space:nowrap;z-index:5;cursor:pointer;text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 2px #fff,0 0 2px #fff}
 #dwgInner .dlabel.sel{color:#e00000}
 #dwgInner .dlabel.on{color:#1565c0}
 #dwgInner #dwgLeads{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
@@ -665,33 +666,18 @@ function _dvApplyFilter(){
   _dvList=_dvAll.filter(function(d){ return !d.files || d.files.indexOf(_dwgFile)>=0; });
   _buildShortLabels();   // ラベル(TR1/VCB2…)はその図面の機器で採番
 }
-// 【抽出時に保存した位置をそのまま使う】各機器は抽出時に拾った図面位置(pos)を持つ
-//  (機器を抽出した場所=最も確実な◯の位置)。これを直接 _dwgPos に入れる=受変電HVも2次盤の表機器も
-//  クリックだけで◯が正しい位置に出る。pos が無い機器だけ、従来の記号検出(canon+順)で補完する。
+// 【位置は精度の高い順に採用】受変電HVは記号検出(画素精度・src='sym')の位置だけを直接採用する。
+//  抽出Visionの全図面1枚の概略位置(src='vision')は密な図面では大きくズレる(数%〜)ので◯には使わず、
+//  未位置のまま残し、より精度の高いタイル分割Vision(/api/locate=_dwgAutoPosFile)で後から位置付けする。
+//  ∴誤った位置に◯を出さない(間違った◯より◯なしの方が良い=茂泉様方針)。
 function _seedStoredPositions(){
-  // (1)各機器が持つ pos を直接採用(抽出Vision+受変電HVは記号検出で画素精度)。
   _dvAll.forEach(function(d){
     if(_dwgPos[d.seq]) return;
     var ps=d.pos;
-    if(ps&&typeof ps.x==='number'&&typeof ps.y==='number'&&ps.x>=0&&ps.x<=100&&ps.y>=0&&ps.y<=100){
+    if(ps&&ps.src==='sym'&&typeof ps.x==='number'&&typeof ps.y==='number'&&ps.x>=0&&ps.x<=100&&ps.y>=0&&ps.y<=100){
       _dwgPos[d.seq]={file:(typeof ps.file==='number'?ps.file:(d.files&&d.files.length?d.files[0]:0)),
-                      page:(ps.page||0), x:ps.x, y:ps.y, acc:(ps.src||'vision')};
+                      page:(ps.page||0), x:ps.x, y:ps.y, acc:'sym'};
     }
-  });
-  // (2)pos が無い機器(旧抽出・Gemini単独等)は、記号検出の位置(extracted[].items[].pos)を canon+順で補完。
-  if(!extracted||!extracted.length) return;
-  var byCanon={};
-  extracted.forEach(function(p){ (p.items||[]).forEach(function(it){
-    if(it&&it.pos&&typeof it.pos.x==='number'){ var c=_dwgCanon(it.name||''); if(c){ (byCanon[c]=byCanon[c]||[]).push(it.pos); } }
-  }); });
-  var used={};
-  _dvAll.forEach(function(d){
-    if(_dwgPos[d.seq]) return;
-    var c=_dwgCanon(d.name); if(!c) return;
-    var q=byCanon[c]; if(!q||!q.length) return;
-    var idx=used[c]||0; if(idx>=q.length) return;
-    used[c]=idx+1; var ps=q[idx];
-    _dwgPos[d.seq]={file:(ps.file||0),page:(ps.page||0),x:ps.x,y:ps.y,acc:'sym'};
   });
 }
 // 図面上の短い英字ラベル: 種別コード+連番(TR1/VCB/LBS2…)。種別不明(2次盤の表機器等)は番号。
@@ -832,16 +818,16 @@ function _dwgDrawMarks(){
   if(!targets.length) return;
   // --- ラベル配置(衝突回避・%空間) ---
   var iw=inner.clientWidth||1000, ih=inner.clientHeight||1400;
-  var rx=6/iw*100, ry=6/ih*100;   // ◯の予約枠を小さく=記号を◯のすぐ横に置ける
+  var rx=4/iw*100, ry=4/ih*100;   // ◯(7px)の予約枠=小さく。記号を◯のすぐ横に置ける
   var occ=here.map(function(d){var p=_dwgPos[d.seq];return {x0:p.x-rx,y0:p.y-ry,x1:p.x+rx,y1:p.y+ry};});
   var dirs=[[1,0],[1,-1],[1,1],[-1,0],[-1,-1],[-1,1],[0,-1],[0,1]];
   var ov=function(a,b){return !(a.x1<b.x0||b.x1<a.x0||a.y1<b.y0||b.y1<a.y0);};
   var marginY=1;
   targets.forEach(function(d){
     var ps=_dwgPos[d.seq]; var txt=_dwgShort[d.seq]||String(d.seq);
-    var wpc=(txt.length*5.6+2)/iw*100, hpc=12/ih*100;
+    var wpc=(txt.length*4.6+2)/iw*100, hpc=10/ih*100;   // 8pxフォントの実寸に合わせる
     var best=null;
-    var dists=[8,12,18,28,44,66];   // ◯のすぐ横から(間隔を詰める)
+    var dists=[5,8,12,20,32,50];   // ◯のすぐ横から(間隔をさらに詰める)
     for(var di=0; di<dists.length && !best; di++){ for(var k=0;k<dirs.length;k++){
       var dd=dirs[k]; var ax=ps.x+dd[0]*(dists[di]/iw*100), ay=ps.y+dd[1]*(dists[di]/ih*100);
       var lx=dd[0]>=0?ax:ax-wpc, ly=ay-hpc/2;

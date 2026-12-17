@@ -4988,21 +4988,38 @@ def _attach_hv_positions(fname, raw, panels, fileidx=0):
         if r.get('set') and r.get('set')!='default' and r.get('marks'):
             cset=r['set']; czoom=r.get('zoom') or czoom   # 良い校正をファイル内の他ページへ再利用(高速)
         marks=r.get('marks') or []
-        # canonごとに: 検出記号(左→右)と 未割当HV item(抽出順)を対応付け
         by_m={}
         for m in marks:
             c=m.get('canon') or ''
             if c in _HV_CANON: by_m.setdefault(c,[]).append(m)
-        for c in by_m: by_m[c].sort(key=lambda m:(m.get('cx',0), m.get('cy',0)))
+        used_m=set()   # 使用済み記号(id)
+        # (1)【最近傍割当】抽出Visionが各機器に付けた概略位置(src='vision')を手がかりに、同じ機器種別の
+        #    「最も近い検出記号」へ割り当てる。これで同種機器(TR×3等)の左右取り違え(=位置の大ずれ)を防ぎ、
+        #    記号検出の画素精度位置を採用する。Vision概略位置が無い機器は(2)で順番割当にフォールバック。
+        for c,it in hv_items:
+            if id(it) in assigned: continue
+            vp=it.get('pos')
+            if not (isinstance(vp,dict) and vp.get('x') is not None and vp.get('src')=='vision'): continue
+            try:
+                if int(vp.get('page',0) or 0)!=pg: continue
+                vx=float(vp['x']); vy=float(vp['y'])
+            except (TypeError, ValueError): continue
+            ms=[m for m in by_m.get(c,[]) if id(m) not in used_m]
+            if not ms: continue
+            m=min(ms, key=lambda mm:(float(mm.get('cx',0))-vx)**2+(float(mm.get('cy',0))-vy)**2)
+            it['pos']={'x':m.get('cx'),'y':m.get('cy'),'page':pg,'file':fileidx,'src':'sym'}
+            used_m.add(id(m)); assigned.add(id(it))
+        # (2)【順番割当・フォールバック】Vision概略位置が無い機器は、残り記号を左→右の順で割当。
         by_i={}
         for c,it in hv_items:
             if id(it) in assigned: continue
             by_i.setdefault(c,[]).append(it)
         for c, its in by_i.items():
-            ms=by_m.get(c) or []
+            ms=[m for m in by_m.get(c,[]) if id(m) not in used_m]
+            ms.sort(key=lambda m:(m.get('cx',0), m.get('cy',0)))
             for k in range(min(len(ms), len(its))):
                 its[k]['pos']={'x':ms[k].get('cx'),'y':ms[k].get('cy'),'page':pg,'file':fileidx,'src':'sym'}
-                assigned.add(id(its[k]))
+                used_m.add(id(ms[k])); assigned.add(id(its[k]))
 
 @app.route('/api/symmark', methods=['POST'])
 @login_required
