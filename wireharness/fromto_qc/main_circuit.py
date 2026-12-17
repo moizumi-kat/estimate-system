@@ -810,6 +810,55 @@ def _collective_fault_bus(draw_paths):
     return wires
 
 
+_EXP_ALARM_TB = True
+
+
+def _collective_alarm_tb_bus(draw_paths, circuits=None):
+    """一括警報TB(専用警報端子台 TBAL等)方式の盤: 指定された回路の遮断器の警報接点(ALa/ALc)を
+    1本の集合警報ネットへ束ねる(手本=TBAL経由で該当回路のALa+ALcが1ネット・3-12033裏取り済)。
+
+    専用警報TBの有無も『どの回路が束ねられるか』も図面に信号が無い(TBALラベル無・SPEC同一'EQT AL'・
+    混在シート・遮断器は分電盤で常に横一列)。既存盤合わせ等の設計知識なので、確認フェーズで人が
+    『集合警報TBへ行く回路リスト』を指定した回路のみ連結する(seiban_config.collective_alarm_circuits・
+    茂泉様確定の案A')。盤内の全AL遮断器を一律に繋ぐと手本が集めない回路まで過剰接続=◎誤答になるため、
+    必ず指定回路に限定する。
+
+    検出: DEVICE∈{MCCB,ELCB}・DEVICE1∈circuits・SPEC* に警報スイッチ 'AL'(例 'AL-SLT'/'EQT AL')。
+    生成: 指定回路のAL遮断器の ALc/ALa を1本の鎖で連結=1集合警報ネット(手本の等電位に一致)。
+    未指定(circuits空)の全盤は空=回帰ゼロ。追加のみ=ネット併合=recall単調非減少=◎誤答ゼロ
+    (手本も該当回路の遮断器アラームを専用警報TBへ束ねる・指定外は繋がない)。"""
+    circuits = set(str(c) for c in (circuits or []))
+    if not (_EXP_ALARM_TB and circuits):
+        return []
+    syms = {}
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            d = {a.dxf.tag: (a.dxf.text or '').strip() for a in ins.attribs}
+            dev = d.get('DEVICE', '').upper()
+            no = str(d.get('DEVICE1', ''))
+            if not re.match(r'(MCCB|ELCB)', dev) or no not in circuits:
+                continue
+            specs = ' '.join(d.get(f'SPEC{i}', '') for i in range(1, 7))
+            if not re.search(r'\bAL\b', specs):   # 警報スイッチ付(AL)のみ=集合警報対象
+                continue
+            syms.setdefault(no, f'{d.get("DEVICE", "")}-{no}')
+    eps = []
+    for no, sym in sorted(syms.items(), key=lambda kv: int(kv[0])):
+        eps.append(f'{sym}:ALc')
+        eps.append(f'{sym}:ALa')
+    wires = []
+    for i in range(len(eps) - 1):
+        wires.append({'from': eps[i], 'to': eps[i + 1],
+                      'circuit': '', 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 _EXP_TRIP_ALARM = True
 
 
@@ -2424,9 +2473,12 @@ def generate(draw_paths, load_factor=None, seiban=None):
     出力側(遮断器:2/4/6→TB)は【接触器(52)の無い給電回路のみ】生成する(手本一致＝遮断器:2→TB)。
     接触器のある電動機回路の出力は熱動51/接触器52経由で、図面にTYPE'51'が無く負荷機器を一意に
     決められない(手本は51/52で記録)→推測で誤機器を出さない(◎誤答ゼロ)。入力(LUG→遮断器)と接地は常に生成。"""
-    if load_factor is None and seiban:
+    _alarm_tb_circs = set()
+    if seiban:
         from . import seiban_config
-        load_factor = seiban_config.load_factor(seiban)
+        if load_factor is None:
+            load_factor = seiban_config.load_factor(seiban)
+        _alarm_tb_circs = seiban_config.collective_alarm_circuits(seiban)
     pm = tb_phase.build_phase_map(draw_paths, load_factor=load_factor)
     brk = _breakers(draw_paths)
     strip = tb_strip.assign(draw_paths, load_factor=load_factor)   # 回路→台番号
@@ -2601,6 +2653,9 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_transmit_unit_earth(draw_paths))
     # 一括警報母線(集合故障)の86X接点並列バス。母線(横並び86X≥5)のある盤のみ発火=回帰ゼロ。
     wires.extend(_collective_fault_bus(draw_paths))
+    # 一括警報TB方式(専用警報端子台)の盤: 指定回路のAL遮断器アラームを1集合警報ネットへ束ねる。
+    # 確認フェーズで人が指定した回路(seiban_config.collective_alarm_circuits)のみ発火=未指定全盤は空=回帰ゼロ。
+    wires.extend(_collective_alarm_tb_bus(draw_paths, circuits=_alarm_tb_circs))
     # 分岐遮断器の警報共通ALc→同回路ロックリレー86X:5(集合警報母線)。集合86X母線のある盤のみ発火=回帰ゼロ。
     wires.extend(_trip_alarm_to_lockout(draw_paths))
     # SPD免雷分離器の接地尾線→SPD用…ETバー。該当盤のみ発火=回帰ゼロ。

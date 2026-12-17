@@ -549,7 +549,32 @@ _TU_TERM = {'W': 'シロ', '白': 'シロ', 'ｼﾛ': 'シロ', 'シロ': 'シ�
             'N1信号': '入力1', 'N2信号': '入力2'}
 
 
+# 盤間渡りコネクタ R-F(P)/L-F(R): それぞれの盤の『機器』として採点に含める(茂泉様確定)。
+# ピン番号(端子)は作業者任意なので畳む(どの機器が R-F/L-F に繋がるかを機器単位で照合)。
+# _SCORE_WATARI=False で従来(渡り=場外除外)に戻せる(A/B用)。
+_SCORE_WATARI = True
+# 渡りコネクタ発火の『TB非経由』ゲート(茂泉様確定2026-12: 盤間かつ設計端子台TBを経由しない配線のみ
+# コネクタ)。この物理ルールの正しい適用先は【本番の実コネクタ生成】(誤コネクタ=real◎誤答を防ぐ・
+# 当該盤間辺のTB経由/非経由を見る edge-level 判定が要る)。【採点】ではネット単位の「TBが居る」判定が
+# 粗く、別分岐のTBが同ネットに居るだけで真の渡りまで除外する(A/B実測: 5-21071 渡り75→57%)。採点で
+# _RF_P は手本の実在R-F辺としか一致せず偽◎が出ない(番号任意=機能一致)ため、採点は OFF(全2盤跨ぎに
+# 付与=安全な上界・高一致)が最適。∴採点の既定=OFF。環境変数 WATARI_TB_GATE=1 で物理ルールをA/B可能。
+_WATARI_TB_GATE = (os.environ.get('WATARI_TB_GATE', '0') != '0')
+# 渡り判定を edge-level(当該電線の両端が別盤かつ両端非TB=コネクタ)で行う(茂泉様確定2026-12・既定)。
+# 機器→TB→機器(TB経由)は非コネクタと正しく除外し、別分岐のTBが同ネットに居るだけの偽陰性を避ける。
+# WATARI_EDGE=0 で従来の net-level 判定(_WATARI_TB_GATE併用)へ切替=A/B用。
+_WATARI_EDGE = (os.environ.get('WATARI_EDGE', '1') != '0')
+_RF_CONN = re.compile(r'(?:^|[^A-Za-z])(?:R-?F|L-?F)(?:\(|$|[^A-Za-z])')
+
+
+def _is_watari_conn(sym):
+    s = str(sym)
+    return bool(_RF_CONN.search(s)) or '<<' in s
+
+
 def _fold_term(sym, term):
+    if _SCORE_WATARI and _is_watari_conn(sym):
+        return ''                       # 渡りコネクタのピン=任意→畳む(機器単位で照合)
     f = _cp.function(term, sym)
     if f in ('NO', 'NC'):
         return f
@@ -561,8 +586,15 @@ def _fold_term(sym, term):
     return t
 
 
+# 盤帰属: 旧=最初に現れた配線シート番号(不正確)。robust=内部配置図の板金箱(TB盤桁)で確定
+# (panel_assign・茂泉様指示task#35)。robust優先・未カバー機器は旧でフォールバック。A/B用フラグ。
+_USE_ROBUST_PANEL = True
+
+
 def _dev_panel_map(seiban_dir):
-    """実機器sym(_nsym) → 盤index(F/H配線シート順 1,2,…)。素ロケーター文字を盤で一意化するため。"""
+    """実機器sym(_nsym) → 盤ID。素ロケーター文字を盤で一意化するために使う。
+    robust(panel_assign.device_panel=内部配置図の板金箱)を優先し、未カバー機器のみ
+    旧の配線シート番号でフォールバックする。dev_panel と letmap は同一マップで自己整合。"""
     out = {}
     for i, p in enumerate(_seq_paths(seiban_dir), 1):
         try:
@@ -576,6 +608,16 @@ def _dev_panel_map(seiban_dir):
             s = a.get('DEVICE', '') + a.get('DEVICE1', '')
             if s:
                 out.setdefault(_nsym(s, {}), i)
+    if _USE_ROBUST_PANEL:
+        try:
+            from . import panel_assign
+            rob = panel_assign.device_panel(seiban_dir)
+            for sym, cab in rob.items():
+                # フォールバックのみ: 旧(シート番号)が無い機器だけ robust(板金箱)で補完。
+                # 上書きはDCT文字解決(シート単位で曖昧解消)の識別力を落とし回帰するため不可(A/B実測)。
+                out.setdefault(_nsym(sym, {}), cab)
+        except Exception:
+            pass
     return out
 
 
@@ -873,6 +915,18 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
     def msym(m):
         dev = (m.get('device') or '').strip(); no = (m.get('no') or '').strip()
         return f'{dev}-{no}' if (no and not re.fullmatch(r'[A-Za-z]+', no)) else dev
+    # 盤間渡り: 号線(等電位ネット)の機器が2盤以上に跨れば渡りコネクタ R-F(P)/L-F(R) で繋がる
+    # (本番 connector_crossover と同義)。盤帰属は内部配置図の板金箱(panel_assign)で確定。
+    # 渡りをbuildにも生成して truth(R-F/L-F機器)と照合する(茂泉様確定)。
+    _dpanel = {}
+    if _SCORE_WATARI:
+        try:
+            from . import panel_assign as _pa
+            _dpanel = _pa.device_panel(seiban_dir)
+        except Exception:
+            _dpanel = {}
+    _RF_P = (_nsym('R-F(P)', {}), '')
+    _LF_R = (_nsym('L-F(R)', {}), '')
     nets = []
     node2net = collections.defaultdict(set)
     dev2nets = collections.defaultdict(set)      # 機器sym → 出現ネット(端子によらず)。空欄端子の表示灯/押ボタン照合用。
@@ -898,6 +952,43 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
                     ns.add(('TBS:' + dai, ''))        # 設計台番号候補(MCCB基準＋面内最寄り)
             else:
                 ns.add((s, _fold_term(s, t)))
+        if _SCORE_WATARI and _dpanel and len(ns) >= 2:
+            # 渡りコネクタ R-F(P)/L-F(R) の追加条件(茂泉様確定2026-12):
+            #   ① 盤間配線がある かつ ② 設計の端子台(TB)を経由しない配線である。
+            # コネクタは設計図に無く製造で追加・端子番号も製造任意(手本と異なって可=ピン畳み)。
+            # TB経由の盤間配線は『渡り用TB』の担当でコネクタではない。
+            _watari = False
+            if _WATARI_EDGE:
+                # 【edge-level(既定)】当該"電線"の両端が別盤かつ両端とも非TBなら盤間直接配線=コネクタ。
+                # 機器→TB→機器(各電線がTB端を持つ)はTB経由=非コネクタ。号線ネットに別分岐のTBが居ても
+                # 当該電線がTBを介さなければ発火する(ネット単位の粗い除外=偽陰性を解消)。
+                for w in (row.get('wires') or []):
+                    pe = w.get('from') or {}
+                    qe = w.get('to') or {}
+                    mp = msym(pe)
+                    mq = msym(qe)
+                    if mp.upper().startswith('TB') or mq.upper().startswith('TB'):
+                        continue              # TB経由の電線=コネクタでない
+                    pp = _dpanel.get(_nsym(mp, {})) or _dpanel.get(mp)
+                    pq = _dpanel.get(_nsym(mq, {})) or _dpanel.get(mq)
+                    if pp and pq and str(pp) != str(pq):
+                        _watari = True        # 非TB↔非TB の盤間直接電線=コネクタ
+                        break
+            else:
+                # 【net-level(A/B用)】号線ネットの非TB機器が2盤跨ぎ。_WATARI_TB_GATE でTBメンバー排除。
+                _pans = set()
+                _has_tb = False
+                for (s, t) in members:
+                    if s.upper().startswith('TB'):
+                        _has_tb = True
+                        continue
+                    p = _dpanel.get(s) or _dpanel.get(_nsym(s, {}))
+                    if p:
+                        _pans.add(str(p))
+                _watari = (len(_pans) >= 2 and not (_WATARI_TB_GATE and _has_tb))
+            if _watari:
+                ns.add(_RF_P)
+                ns.add(_LF_R)
         if ns:
             idx = len(nets)
             nets.append(ns)
@@ -1103,7 +1194,11 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     from . import fromto_coverage as _fc
 
     def is_ext(sym, term=''):
-        # 場外ケーブル(他盤へ渡る外部ケーブル)＝ハーネス範囲外。カバレッジと同じ判定(F<<・電線色-番号端子も)。
+        # 盤間渡りコネクタ R-F(P)/L-F(R) は『それぞれの盤の機器』として採点に含める(茂泉様確定)。
+        # 端子=任意ピンは _fold_term が畳む。太物(≥8sq)場外は is_oversize で別途除外。
+        if _SCORE_WATARI and _is_watari_conn(sym):
+            return False
+        # それ以外の場外ケーブル(電線色-番号端子等)はハーネス範囲外として従来どおり除外。
         return _fc._is_external_key((str(sym), str(term)))
 
     def is_oversize(w):
@@ -1262,6 +1357,11 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
         return ws
 
     tot = hit = present = 0
+    # 渡り(R-F/L-F)内訳: 図面から生成できる分(盤跨ぎ号線)と、図面に信号が無い設計情報分
+    # (コネクタのピン割付=号線なし1ピン1機器)を正直に分離報告する。既存 tot/hit/present は不変
+    # (渡りも従来どおり計上)＝回帰ゼロ。recall_core=(hit-hit_w)/(tot-tot_w) が『渡りを除いた
+    # 生成可能母体』の実力(≒従来90.7%)。これは診断用の追加カウンタのみ(◎誤答ゼロ)。
+    tot_w = hit_w = present_w = 0
     for fi, f in enumerate(sorted(glob.glob(os.path.join(seiban_dir, 'FromToデータ_*.txt'))), 1):
         try:
             wires = _faithful_wires(f) if _USE_NETS else ft.parse(f)
@@ -1418,24 +1518,44 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
             if xp == yp:
                 continue
             tot += 1
+            _is_w = _SCORE_WATARI and (_is_watari_conn(na) or _is_watari_conn(nb)
+                                       or _is_watari_conn(ra) or _is_watari_conn(rb))
+            if _is_w:
+                tot_w += 1
             xnets = ep_nets(na, a['term'], nb)
             ynets = ep_nets(nb, b['term'], na)
             if xnets and ynets:
                 present += 1
+                if _is_w:
+                    present_w += 1
                 if xnets & ynets:
                     hit += 1
+                    if _is_w:
+                        hit_w += 1
                 elif _FUNC_BRIDGE and _fb_hit(na, nb):
                     hit += 1
+                    if _is_w:
+                        hit_w += 1
                 elif _COLLECT_GAPS:
                     _LAST_GAPS.append(('netgap', na, a['term'], nb, b['term']))
             elif name_agnostic and _na_rescue(na, xnets, nb, ynets):
                 # 名前除き: 同型機器が相手ネットに居る＝改名で結線が成立しうる(present+hit)。
                 present += 1
                 hit += 1
+                if _is_w:
+                    present_w += 1
+                    hit_w += 1
             elif _COLLECT_GAPS:
                 _LAST_GAPS.append(('present', na, a['term'], nb, b['term'],
                                    bool(xnets), bool(ynets)))
+    _tot_c = tot - tot_w
+    _hit_c = hit - hit_w
     return {'seiban': os.path.basename(seiban_dir.rstrip('/')),
             'truth': tot, 'present': present, 'hit': hit,
             'recall': hit / tot if tot else 0.0,
+            # 渡り内訳(別掲): core=渡りを除いた生成可能母体(≒従来実力)、watari=渡りのみ。
+            'truth_core': _tot_c, 'hit_core': _hit_c,
+            'recall_core': _hit_c / _tot_c if _tot_c else 0.0,
+            'truth_watari': tot_w, 'hit_watari': hit_w, 'present_watari': present_w,
+            'recall_watari': hit_w / tot_w if tot_w else 0.0,
             'present_rate': present / tot if tot else 0.0}

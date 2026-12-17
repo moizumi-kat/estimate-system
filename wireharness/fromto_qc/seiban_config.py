@@ -12,6 +12,7 @@ load_factor は FS電線選定基準の負荷率: '1.0'(=①24時間操業)/'0.6
 """
 import json
 import os
+import re
 from .harness_learn import _state_path
 
 CONFIG_PATH = _state_path('seiban_config.json')
@@ -52,6 +53,44 @@ def set_load_factor(seiban, factor):
         rec.pop('load_factor', None)
     else:
         rec['load_factor'] = str(factor)
+    if not rec:
+        cfg.pop(str(seiban), None)
+    _save(cfg)
+    return rec
+
+
+def collective_alarm_circuits(seiban):
+    """集合警報TB(専用警報端子台 TBAL等)へ警報接点を束ねる『回路番号の集合』。未設定なら空集合。
+
+    一括警報TB方式でも盤内の全AL遮断器が束ねられる訳ではなく、既存盤合わせ等で一部の回路だけが
+    集合警報TBへ行く(3-12033裏取り: 回路1-40のみ束ね・41+は別系統)。どの回路が束ねられるかは
+    SPEC/TYPE/シートに信号が無く(同一SPEC 'EQT AL'・混在シート)、現場/設計知識なので確認フェーズで
+    人が回路リストを指定する入力(茂泉様確定の案A')。指定回路の遮断器アラームのみ連結=◎誤答ゼロ。
+
+    戻り: {'1','2',...} の str 集合(指定された回路のみ)。"""
+    v = get(seiban).get('collective_alarm_circuits')
+    return set(str(c) for c in v) if v else set()
+
+
+def set_collective_alarm_circuits(seiban, circuits):
+    """集合警報TBへ束ねる回路リストを設定・保存する。circuits は回路番号(int/str)の反復可能、
+    または 'a-b' 範囲文字列の反復可能(例 ['1-40'] / range(1,41) / ['1','2',...])。None/空でクリア。"""
+    nums = set()
+    for c in (circuits or []):
+        s = str(c).strip()
+        m = re.fullmatch(r'(\d+)\s*-\s*(\d+)', s)
+        if m:
+            nums.update(str(i) for i in range(int(m.group(1)), int(m.group(2)) + 1))
+        elif s.isdigit():
+            nums.add(s)
+        elif s:
+            raise ValueError(f'回路指定が不正: {c!r}(数字 or "a-b" 範囲)')
+    cfg = _load()
+    rec = cfg.setdefault(str(seiban), {})
+    if nums:
+        rec['collective_alarm_circuits'] = sorted(nums, key=int)
+    else:
+        rec.pop('collective_alarm_circuits', None)
     if not rec:
         cfg.pop(str(seiban), None)
     _save(cfg)
