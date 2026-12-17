@@ -813,8 +813,11 @@ function _dwgDrawMarks(){
     bl.onclick=function(ev){ev.stopPropagation();dwgSelDev(d.seq);};
     inner.appendChild(bl);
   });
-  // 記号ラベルは表示中の機器すべてに付ける(数が少ない)。衝突回避＋◯と細線で接続。
-  var targets = here;
+  // ラベルは表示モードに従う: 'sel'(既定)=今タップした機器だけ / 'all'=表示中すべて / 'off'=なし。
+  // 多数を確認済みにすると全部にラベル＋引出線が出て図面が埋まる→既定は選択中のみ(確認済みは小さい◯だけ)。
+  var targets = (_dwgLabelMode==='off') ? []
+              : (_dwgLabelMode==='all') ? here
+              : here.filter(function(d){return _dwgCur===d.seq;});
   if(!targets.length) return;
   // --- ラベル配置(衝突回避・%空間) ---
   var iw=inner.clientWidth||1000, ih=inner.clientHeight||1400;
