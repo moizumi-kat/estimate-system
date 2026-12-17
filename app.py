@@ -474,6 +474,21 @@ def extract_dxf(cli, data_bytes):
         return {"panels":[]}
 
 # ===== 入力1件を抽出（拡張子で振り分け）=====
+def _clean_pos(ps):
+    """抽出Vision/記号検出が返した図面位置を検証する(確認ビューアの◯用・advisory)。
+    x,y が数値で 0〜100 に入るときだけ採用し、欠落/非数値/範囲外は None(=位置なし)。
+    page/file/src は保持。不正な pos で◯が図面の端に飛ぶのを防ぐ。"""
+    if not isinstance(ps, dict): return None
+    try:
+        x=float(ps.get('x')); y=float(ps.get('y'))
+    except (TypeError, ValueError):
+        return None
+    if not (0.0<=x<=100.0 and 0.0<=y<=100.0): return None
+    out={'x':x,'y':y}
+    for k in ('page','file','src'):
+        if ps.get(k) is not None: out[k]=ps[k]
+    return out
+
 def extract_one(cli, fname, data_bytes):
     low=fname.lower()
     if low.endswith(".pdf"):  return extract_pdf_hires(cli, data_bytes)
@@ -506,11 +521,11 @@ def extract_pdf_hires(cli, data_bytes):
                 # 抽出Visionが返した各機器の図面位置(pos)に、何ページ目かを記録する
                 # (各ページを別画像でVisionに渡すため、pos座標はそのページ基準・確認ビューアで使う)。
                 for _it in p.get("items",[]):
-                    _ps=_it.get("pos")
-                    if isinstance(_ps,dict) and _ps.get("x") is not None:
-                        _ps["page"]=_pgidx
-                    elif _ps is not None:
-                        _it.pop("pos",None)   # 不正な形は捨てる
+                    _c=_clean_pos(_it.get("pos"))
+                    if _c is not None:
+                        _c["page"]=_pgidx; _it["pos"]=_c
+                    elif _it.get("pos") is not None:
+                        _it.pop("pos",None)   # 不正な位置は捨てる(◯が図面端に飛ぶのを防ぐ)
                 all_panels.append(p)
             if res.get('_dual'):   # 二重Vision突合サマリをページ横断で合算
                 if dual_sum is None: dual_sum={'dual':0,'claude_only':0,'gemini_only':0}
@@ -3777,7 +3792,8 @@ def select_from_extracted(data):
             row['load_detail']=False
             # 【確認ビューア】抽出時に各機器へ付けた図面位置(pos)を、対応する選定行へそのまま引き継ぐ。
             #  機器を抽出した場所=最も確実な◯の位置。選定(コード/判定)には一切使わない=回帰ゼロ・advisory。
-            if isinstance(it.get('pos'),dict) and it['pos'].get('x') is not None: row['pos']=it['pos']
+            _rp=_clean_pos(it.get('pos'))
+            if _rp is not None: row['pos']=_rp
             if it.get('cross'): row['cross']=it['cross']   # 二重Vision突合状態(dual/claude/gemini)
             # 幹線番号(1L1,2M1,1EM2等)を抽出し、表示用に〈〉でくくる
             mfeed=re.match(r'\s*(\d+[A-Za-z]+\d*)', it.get('name','') or '')
@@ -4294,10 +4310,12 @@ def _do_extract(payload):
                 # 抽出Visionが返した各機器の位置(pos)に出所ファイルindexを付与(page は抽出側で付与済)。
                 # 確認ビューアはこの pos をそのまま◯の位置に使う(機器を抽出した場所=最も確実な位置)。
                 for _it in p.get('items',[]):
-                    _ps=_it.get('pos')
-                    if isinstance(_ps,dict) and _ps.get('x') is not None:
-                        _ps.setdefault('file', fi); _ps.setdefault('page', 0)
-                        _ps.setdefault('src','vision')
+                    _c=_clean_pos(_it.get('pos'))
+                    if _c is not None:
+                        _c.setdefault('file', fi); _c.setdefault('page', 0); _c.setdefault('src','vision')
+                        _it['pos']=_c
+                    elif _it.get('pos') is not None:
+                        _it.pop('pos',None)
                 all_panels.append(p)
             if data.get('_dual'):
                 _dual_used=True
@@ -4879,7 +4897,6 @@ def _symmark_core(fn, data, idx, tset='', czoom=0.0):
         #    単一TRスコア(quick_set)だと別事務所のTRが偶然高く当たり誤選択していた
         #    (実測: E-003でaxs誤選択→CH×31過検出・HV位置ゼロ。正しいsekisuiは箱記号7種が当たる)。
         if not tset:
-            import cv2, numpy as np
             _grays=[]
             for _z in (2.0, 2.12):
                 _pz=_render(_z)

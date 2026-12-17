@@ -673,7 +673,7 @@ function _seedStoredPositions(){
   _dvAll.forEach(function(d){
     if(_dwgPos[d.seq]) return;
     var ps=d.pos;
-    if(ps&&typeof ps.x==='number'){
+    if(ps&&typeof ps.x==='number'&&typeof ps.y==='number'&&ps.x>=0&&ps.x<=100&&ps.y>=0&&ps.y<=100){
       _dwgPos[d.seq]={file:(typeof ps.file==='number'?ps.file:(d.files&&d.files.length?d.files[0]:0)),
                       page:(ps.page||0), x:ps.x, y:ps.y, acc:(ps.src||'vision')};
     }
