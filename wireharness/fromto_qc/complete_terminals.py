@@ -249,6 +249,12 @@ _TRACE_COMPLETE = True   # トレース前に完成化(リレーコイル等の�
 # PUSH_COMPLETE=0 で無効(A/B用)。既定ON(茂泉様確定2026-12: HW1B-M120B等の押しボタン登録を効かせる)。
 _PUSH_COMPLETE = (os.environ.get('PUSH_COMPLETE', '1') != '0')
 _PUSH_PARTS = {'PBS', 'PB'}     # 押しボタン(操作器)
+# 接触器(MC)の接点ブロック端子補完。型式データシートで接点番号が確定する接触器(例 三菱S-T10=
+# コイルA1-A2+11-12(NC)+23-24/33-34/43-44(NO)。terminal_cache登録 is_contactor+contact_pairs)に
+# 限り、_LS_A--T(NO)/_LS_B--T(NC)の空欄端子を補完する。NO接点は機能互換(同機器の別NO=OK/ハーネス
+# ルール)なので位置順割付で連結回復。リレー(AXR)は従来どおり不変(確認ゲート)=回帰ゼロ。
+# 環境変数 CONTACTOR_COMPLETE=0 で無効(A/B用)。既定ON(茂泉様確定2026-12: 型式登録で接点を埋める)。
+_CONTACTOR_COMPLETE = (os.environ.get('CONTACTOR_COMPLETE', '1') != '0')
 
 
 def complete_pushbuttons(doc, inv=None):
@@ -296,6 +302,105 @@ def complete_pushbuttons(doc, inv=None):
     return {'written': written}
 
 
+def _collect_dev_types(paths):
+    """全シート横断で (DEVICE, DEVICE1) -> (PARTS, TYPE) を収集。接触器のコイル(型式付き)は接点とは
+    別シート(例 D001 の SI_S-T10)に在るため、接点ブロックの型式解決に横断マップが要る。
+    採点/produce は seq(F/H/L)+skel(E) のみを完成化に渡す(D001は含まれない)ので、与えられた各DXFの
+    『同一ディレクトリの全DXF』(内部配置図 D001 等)も型式ソースとして走査する(読取のみ=非破壊)。"""
+    import glob as _glob
+    srcs = []
+    seen = set()
+    for p in (paths or []):
+        if not p or not re.search(r'\.(dxf|DXF)$', p):
+            continue
+        d = os.path.dirname(os.path.abspath(p))
+        for q in sorted(_glob.glob(os.path.join(d, '*.DXF')) + _glob.glob(os.path.join(d, '*.dxf'))):
+            rp = os.path.realpath(q)
+            if rp not in seen:
+                seen.add(rp)
+                srcs.append(q)
+    m = {}
+    for p in srcs:
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in (ins.attribs or [])}
+            dev = a.get('DEVICE', '')
+            typ = a.get('TYPE', '')
+            parts = a.get('PARTS', '')
+            if dev and (typ or parts):
+                m.setdefault((dev, a.get('DEVICE1', '')), (parts, typ))
+    return m
+
+
+def complete_contact_blocks(doc, dev_type_map):
+    """接触器(MC)の接点ブロック(_LS_A--T=NO / _LS_B--T=NC)の空欄端子を、型式登録の
+    contact_pairs(terminal_cache: is_contactor かつ datasheet裏取り確定)で補完する。
+    dev_type_map=(DEVICE,DEVICE1)->(PARTS,TYPE)(全シート横断)。NO接点は機能互換(同機器の別NO接点
+    =OK/ハーネスルール)なので位置順割付で連結回復。NC/NOは_LSブロック種別で確定=推測でない。
+    リレー(接触器でない=is_contactor無し)は不変=確認ゲート維持=回帰ゼロ。既記入は不変。"""
+    from . import terminal_fetch as _tf
+    import collections as _collections
+    cache = _tf.load_cache()             # 型式固有の接点スキーム(terminal_cache)を直接引く
+    msp = doc.modelspace()               # (terminal_db は汎用MCを先に返すため cache を優先する)
+    groups = _collections.defaultdict(lambda: {'NO': [], 'NC': []})
+    for ins in msp.query('INSERT'):
+        nm = ins.dxf.name
+        if nm == _REL_A_BLK:
+            kind = 'NO'
+        elif nm == _REL_B_BLK:
+            kind = 'NC'
+        else:
+            continue
+        a = {x.dxf.tag: (x.dxf.text or '').strip() for x in (ins.attribs or [])}
+        dev = a.get('DEVICE', '')
+        if not dev:
+            continue
+        groups[(dev, a.get('DEVICE1', ''))][kind].append(ins)
+    written = []
+    for (dev, d1), g in groups.items():
+        pt = dev_type_map.get((dev, d1)) or dev_type_map.get((dev, ''))
+        if not pt:
+            continue
+        parts, typ = pt
+        # 型式固有のスキームは terminal_cache を直接引く(resolve は汎用MCを先に返すため不可)。
+        # 完全一致→前方一致(型式サフィックス違いを吸収)。
+        t = (typ or '').strip().upper()
+        defn = cache.get(t)
+        if defn is None:
+            for key, ent in cache.items():
+                if t and (t.startswith(key) or key.startswith(t)):
+                    defn = ent
+                    break
+        # 接触器(datasheetスキーム確定)のみ対象。リレー/未登録は不変(確認ゲート)。
+        if not defn or not defn.get('is_contactor') or not defn.get('contact_pairs'):
+            continue
+        cp = defn['contact_pairs']
+        sym = dev + ('-' + d1 if d1 else '')
+        for kind in ('NC', 'NO'):
+            pairs = cp.get(kind, [])
+            blks = sorted(g[kind], key=lambda i: (-round(float(i.dxf.insert.y)),
+                                                  round(float(i.dxf.insert.x))))
+            pi = 0
+            for ins in blks:
+                if pi >= len(pairs):
+                    break
+                t1 = next((x for x in ins.attribs if x.dxf.tag == 'TERMINAL1'), None)
+                t2 = next((x for x in ins.attribs if x.dxf.tag == 'TERMINAL2'), None)
+                if t1 is None or t2 is None:
+                    continue
+                if t1.dxf.text.strip() or t2.dxf.text.strip():
+                    continue                  # 既記入=不変(回帰ゼロ)
+                p = pairs[pi]
+                t1.dxf.text = p[0]            # 上
+                t2.dxf.text = p[1]            # 下
+                written.append({'sym': sym, 'terminal': '%s/%s' % (p[0], p[1])})
+                pi += 1
+    return {'written': written}
+
+
 def complete_for_trace(paths):
     """トレース(build_sheet)前に図面を完成化して完成版パスを返す共有ヘルパ。
     完成化で端子が1つでも増えた図面のみ一時完成版に差し替え、変化の無い図面は元パスのまま使う
@@ -307,6 +412,8 @@ def complete_for_trace(paths):
         return list(paths), None
     tmp = None
     out = []
+    # 接触器接点の補完には型式(別シートのコイルに在る)の横断マップが要る。1回だけ収集。
+    dev_type_map = _collect_dev_types(paths) if _CONTACTOR_COMPLETE else {}
     for p in paths:
         if not re.search(r'\.(dxf|DXF)$', p):
             out.append(p)
@@ -315,7 +422,8 @@ def complete_for_trace(paths):
             doc = ezdxf.readfile(p)
             rel = complete_relays(doc)       # コイル等の型式端子を補完(接点は書かず不備)
             pb = complete_pushbuttons(doc) if _PUSH_COMPLETE else {'written': []}
-            if rel['written'] or pb['written']:
+            cc = complete_contact_blocks(doc, dev_type_map) if _CONTACTOR_COMPLETE else {'written': []}
+            if rel['written'] or pb['written'] or cc['written']:
                 if tmp is None:
                     tmp = tempfile.mkdtemp(prefix='htrace_')
                 op = os.path.join(tmp, os.path.basename(p))
