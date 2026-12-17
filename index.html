@@ -60,11 +60,11 @@ select{font-size:13px;padding:5px 6px;border:1px solid #bbb;border-radius:6px;ma
 #dwgInner .pin.sel{font-size:11px;color:#e00000}
 #dwgInner .pin.on{color:#1565c0}
 #dwgInner .pin.on.sel{font-size:11px;color:#1565c0}
-/* ◯は小さく=記号の1文字を囲むくらい(茂泉様)。選択=赤・確認=青で同じ小サイズ。 */
-#dwgInner .blob{position:absolute;transform:translate(-50%,-50%);width:5px;height:5px;border-radius:50%;z-index:2;cursor:pointer;background:transparent;border:1px solid rgba(17,17,17,.6);transition:background .15s,box-shadow .15s,border-color .15s}
-#dwgInner .blob.sel{width:7px;height:7px;background:rgba(224,0,0,.18);border-color:#e00000;border-width:1px;animation:bpul 1s ease-in-out infinite}
-#dwgInner .blob.on{width:7px;height:7px;background:rgba(21,101,192,.28);border-color:#1565c0;border-width:1px;animation:none}
-#dwgInner .blob.on.sel{width:7px;height:7px;background:rgba(21,101,192,.4);border-color:#1565c0;border-width:1px;animation:none}
+/* ◯は小さく=記号の1文字を囲むくらいの細い輪(茂泉様)。塗りは薄く下の記号が透けて見える。選択=赤・確認=青で同サイズ。 */
+#dwgInner .blob{position:absolute;transform:translate(-50%,-50%);width:5px;height:5px;border-radius:50%;z-index:2;cursor:pointer;background:transparent;border:1px solid rgba(17,17,17,.55);transition:background .15s,border-color .15s}
+#dwgInner .blob.sel{width:7px;height:7px;background:rgba(224,0,0,.08);border-color:#e00000;border-width:1.2px;animation:bpul 1s ease-in-out infinite}
+#dwgInner .blob.on{width:7px;height:7px;background:rgba(21,101,192,.1);border-color:#1565c0;border-width:1.2px;animation:none}
+#dwgInner .blob.on.sel{width:7px;height:7px;background:rgba(21,101,192,.14);border-color:#1565c0;border-width:1.2px;animation:none}
 @keyframes bpul{0%,100%{opacity:.7}50%{opacity:1}}
 #dwgInner .callout{position:absolute;transform:translate(10px,-50%);background:#c0392b;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;white-space:nowrap;z-index:7;box-shadow:0 1px 5px rgba(0,0,0,.35);pointer-events:none;display:none}
 /* 記号検出の枠(advisory)。既定は淡色、選択部品に一致する記号だけ .hot で強調。 */

@@ -4217,11 +4217,19 @@ def make_excel(panels):
     buf=io.BytesIO(); wb.save(buf); buf.seek(0); return buf
 
 # ===== ルート =====
+_INDEX_PATH=os.path.join(HERE,'index.html')
 @app.route('/')
 @login_required
 def index():
+    # index.html は毎リクエストでディスクから読む(起動時メモリ固定をやめる)。
+    # これで自動デプロイの git reset だけでフロント(HTML/CSS/JS)が即反映され、
+    # サービス再起動(抽出中は延期される)を待たずに画面の修正が届く。読めなければ起動時キャッシュへフォールバック。
+    try:
+        with open(_INDEX_PATH, encoding='utf-8') as _f: _html=_f.read()
+    except Exception:
+        _html=INDEX_HTML
     # ブラウザ(特にSafari)が古いindex.htmlをキャッシュして旧JSを使い続けるのを防ぐ
-    resp=Response(INDEX_HTML, mimetype='text/html')
+    resp=Response(_html, mimetype='text/html')
     resp.headers['Cache-Control']='no-store, no-cache, must-revalidate, max-age=0'
     resp.headers['Pragma']='no-cache'; resp.headers['Expires']='0'
     return resp
