@@ -456,6 +456,15 @@ def generate(routed, dct_paths, skel_paths=None, seq_paths=None):
     if bases:
         wires = [dict(w, gousen=normalize_gousen(w.get('gousen'), bases)) for w in wires]
     cross = detect_crossings(wires, dev_face, bases)
+    return _finalize_cross(cross, wires, bases, skel_paths, seq_paths)
+
+
+def _finalize_cross(cross, wires, bases, skel_paths, seq_paths, conf_cap=None):
+    """検出済み cross({号線:面集合}) を型分類・確度付けして連結記述に仕上げる(generate/
+    generate_edge 共通の後段)。
+    conf_cap: 確度を○止まりにする号線の集合(盤桁が未確定=フォールバック帯が絡む渡り等)。
+      ◎誤答ゼロのため、確定できない渡りは◎にせず○(要確認)で出す(茂泉様: 迷ったら○/△)。"""
+    conf_cap = conf_cap or set()
     evidence = build_source_evidence(skel_paths, seq_paths)
     if bases:
         evidence['seq_gousen'] = {normalize_gousen(x, bases)
@@ -491,6 +500,9 @@ def generate(routed, dct_paths, skel_paths=None, seq_paths=None):
         else:
             out['conf'][g] = '△'            # From-To=太物 だが端子は制御寄り → 要確認
             out['conflicts'].append((g, term, typ))
+        # 盤桁未確定(フォールバック帯が絡む)渡りは◎にせず○止め(◎誤答ゼロ・要確認)。
+        if g in conf_cap and out['conf'][g] == '◎':
+            out['conf'][g] = '○'
         out[typ].append((g, send, recv))
     out['control'].sort()
     out['power'].sort()
@@ -500,6 +512,51 @@ def generate(routed, dct_paths, skel_paths=None, seq_paths=None):
     out['sizes'] = {g: cs[g] for g, _s, _r in out['power'] if g in cs}
     out['rows'] = _rows(out['control'], out['power'], out['conf'], face_order, out['sizes'])
     return out
+
+
+def generate_edge(routed, panel_of, skel_paths=None, seq_paths=None):
+    """【edge-level 盤間渡り生成(茂泉様確定2026-12)】DCT(機器相番号)が無くても、内部配置図
+    由来の device→盤 地図(panel_of: {dev+no: 盤})で盤間渡りを検出する。
+
+    判定は『当該電線』単位(ネット単位でない):
+      - 電線の両端が別盤 かつ 両端とも非TB  → 盤間直接配線 = コネクタ R-F(P)/L-F(R)。
+      - 片端でもTB(機器→TB→機器)             → 設計端子台を経由 = 渡り用TB側 = コネクタでない。
+    これにより「別分岐のTBが同じ号線に居るだけ」でネット全体を除外する粗さ(偽陰性)を避ける。
+    端子番号(白-N)は製造任意=連番付番(手本と異なって可)。panel_of が空なら空(回帰ゼロ)。
+    戻りは generate と同形式({'control','power','faces','conf','conflicts','sizes','rows'})。"""
+    wires = routed.get('wires', [])
+    if not panel_of or not wires:
+        return {'control': [], 'power': [], 'faces': 0,
+                'conf': {}, 'conflicts': [], 'rows': []}
+    bases = build_circuit_bases(skel_paths)
+    if bases:
+        wires = [dict(w, gousen=normalize_gousen(w.get('gousen'), bases)) for w in wires]
+
+    def _esym(e):
+        return f"{(e.get('device') or '').strip()}{(e.get('no') or '').strip()}"
+
+    cross = collections.defaultdict(set)
+    conf_cap = set()        # 盤桁未確定(フォールバック帯='#'付き)が絡む号線→○止め(◎誤答ゼロ)
+    for w in wires:
+        g = w.get('gousen')
+        if not g or g in COLORS:
+            continue
+        pe = w.get('from') or {}
+        qe = w.get('to') or {}
+        mp = _esym(pe)
+        mq = _esym(qe)
+        if mp.upper().startswith('TB') or mq.upper().startswith('TB'):
+            continue                        # TB経由の電線=コネクタでない
+        pp = panel_of.get(mp)
+        pq = panel_of.get(mq)
+        if pp and pq and str(pp) != str(pq):
+            cross[g].update([str(pp), str(pq)])   # 非TB↔非TB の盤間直接電線=コネクタ
+            # 盤桁が確定(配置図のTB盤桁由来=数字等)でない帯(ファイル名#座標のフォールバック)は
+            # 1盤の過分割の可能性(例 4-21088=実質1盤を2帯に割る)→◎にせず○止め(要確認)。
+            if '#' in str(pp) or '#' in str(pq):
+                conf_cap.add(g)
+    return _finalize_cross(dict(cross), wires, bases, skel_paths, seq_paths,
+                           conf_cap=conf_cap)
 
 
 def _face_key(f):

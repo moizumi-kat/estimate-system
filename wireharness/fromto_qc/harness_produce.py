@@ -21,6 +21,12 @@ from . import harness_sheet, fromto_review
 from . import router as _router
 
 
+import os as _os
+# 盤間渡りコネクタ R-F/L-F の edge-level 生成(茂泉様確定2026-12)。produce の生成sheetから
+# 内部配置図の盤帰属(panel_assign)で盤間直接電線(非TB↔非TB・別盤)を拾い R-F(P)/L-F(R) を出す。
+# 追加のみ=既存sheet/summaryは不変=回帰ゼロ。環境変数 EDGE_WATARI=0 で無効化(A/B用)。
+_EDGE_WATARI = (_os.environ.get('EDGE_WATARI', '1') != '0')
+
 # 「不備ではない」= 盤外/予備/別ハーネスで結線される(確認不要)カテゴリ
 _NOT_DEFECT_CATS = {'external', 'offsheet'}
 
@@ -271,6 +277,32 @@ def produce(seq_paths, skel_paths=None, seiban='', layout_path=None, strict=True
         out['completion'] = completion
         out['summary']['図面完成化_書込端子'] = completion['written']
         out['summary']['図面完成化_不備(差戻し)'] = len(completion['defects'])
+    # 盤間渡りコネクタ R-F(P)/L-F(R) を edge-level(内部配置図の盤帰属・電線単位・TB非経由)で生成
+    # (茂泉様確定2026-12)。生成sheetの制御線から「非TB↔非TB・別盤」の電線=コネクタを拾う。DCT不要。
+    # 追加のみ=既存sheet/summaryは不変=回帰ゼロ。失敗しても既存出力は壊さない(try/except)。
+    out['crossings'] = {'control': [], 'power': [], 'faces': 0,
+                        'conf': {}, 'conflicts': [], 'rows': []}
+    if _EDGE_WATARI:
+        try:
+            from . import panel_assign as _pae
+            from . import connector_crossover as _cce
+            _allp2 = [p for p in (list(seq_paths) + list(skel_paths or []) +
+                                  ([layout_path] if layout_path else [])) if p]
+            _sdir = _os.path.dirname(_allp2[0]) if _allp2 else ''
+            _pan = _pae.device_panel(_sdir) if _sdir else {}
+            if _pan:
+                _flat = []
+                for _r in sheet:
+                    _g = _r.get('gousen')
+                    for _w in (_r.get('wires') or []):
+                        _flat.append(dict(_w, gousen=_w.get('gousen') or _g))
+                out['crossings'] = _cce.generate_edge({'wires': _flat}, _pan,
+                                                      skel_paths=skel_paths, seq_paths=seq_paths)
+                out['summary']['盤間渡り(R-F/L-F)'] = len(out['crossings'].get('control', []))
+                if out['crossings'].get('power'):
+                    out['summary']['盤間渡り(太物)'] = len(out['crossings']['power'])
+        except Exception:
+            pass
     if status == 'ok' or not strict:
         out['sheet'] = sheet
     else:

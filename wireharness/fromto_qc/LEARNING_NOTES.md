@@ -3215,3 +3215,11 @@ AXR確定後の残り123の主内訳と性質:
   - 5-21071 渡り: edge **42/56=75.0%**(=net-OFF)／net-level TB-gate ON=32(57%)。**edge-levelがTB-gate ONの誤除外10件を回収**(別分岐TBが同ネットに居るだけの偽陰性を解消)。
   - 5-12043 渡り: edge 204／net-OFF 215／ON 207。edgeは**TB経由の疑似コネクタ11件を正しく除外**(net-OFFの過剰計上を是正=茂泉様の物理ルールを電線単位で忠実適用)。
 - ∴edge-levelが「盤間かつTB非経由のみコネクタ」を最も忠実に実装。採点既定=edge-level。本番の実コネクタ生成にも同ロジック(wire単位)を使える。
+
+## 0bc-183 【(a)完了: 本番produceへedge-level渡り生成を配線・◎誤答ゼロ(フォールバック帯は○)・回帰ゼロ・2026-12-17】
+茂泉様 a→b→c の(a)「本番produceへのedge-level渡り生成の配線」を実装。
+- **判明**: 本番で渡りは `route_and_length` の `connector_crossover.generate`(DCT依存)でのみ検出され、`produce` は crossings を持たなかった。DCT欠落製番(5-12073等)は faces=0 で空。ユーザー向けFrom-To(export_fromto)の"渡り"はネット内端子チェーン(別概念)でR-F/L-Fではない。
+- **実装**: `connector_crossover.generate` の後段を `_finalize_cross` に括出し、`generate_edge(routed, panel_of, skel, seq)` を新設。panel_assign の device→盤 で**電線単位**(両端別盤かつ両端非TB=コネクタ/片端TB=TB経由で非コネクタ)に検出(DCT不要)。`harness_produce.produce` 末尾で生成sheetの電線をflatten→generate_edge→`out['crossings']`(フラグ `_EDGE_WATARI`・env EDGE_WATARI=0で無効)。
+- **◎誤答ゼロ**: panel_assign のフォールバック帯(ファイル名#座標=盤桁未確定)が絡む渡りは**1盤の過分割の可能性**(4-21088=実質1盤を2帯に割り偽渡り5件)→確度を**○(要確認)に降格**(`conf_cap`)。確定盤桁(数字id)同士のみ◎。
+- **検証**: 既存sheetはEDGE on/offでmd5完全一致(4-21088=171行不変)=回帰ゼロ。5-21071でR-F(P)/L-F(R)を白-N付き・号線104等で生成(手本形式)。4-21088の5渡りは全て○(◎誤答ゼロ)。connector_crossover 30テスト全合格。pytest 205 passed/2 failed(2件は今回作業前HEAD~1でも失敗=既存・無関係)。
+- 既知の限界(0bc-182の通り): コネクタ内部ピン配線(号線なし)主体の製番(5-12073/5-26012)は図面に信号が無く生成不可=手本と異なって可(茂泉様確定)。
