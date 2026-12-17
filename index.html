@@ -643,7 +643,8 @@ function _buildDevList(){
       if(r.load_detail||r.is_setcode||!r.name) return;
       if(_isRigItem(r.name,r.code)) return;   // 図面に描かれない艤装品は図面照合の対象外
       var ff=(typeof r._file==='number')?[r._file]:pff;
-      _dvAll.push({seq:++seq,pi:pi,ri:ri,name:r.name,code:r.code||'',conf:r.conf||'',files:ff});
+      // 抽出時に拾った図面位置(pos)を機器に持たせる=確認で◯を正確な位置に出す(最も確実な位置)。
+      _dvAll.push({seq:++seq,pi:pi,ri:ri,name:r.name,code:r.code||'',conf:r.conf||'',files:ff,pos:(r.pos||null)});
     }); });
   }else if(extracted&&extracted.length){
     // 抽出後・選定前: 抽出された部品(items)で照合(コードはまだ無い=空)
@@ -651,7 +652,7 @@ function _buildDevList(){
       if(!it.name) return;
       if(_isRigItem(it.name,'')) return;      // 艤装品は図面照合の対象外
       var iff=(typeof it._file==='number')?[it._file]:ff;
-      _dvAll.push({seq:++seq,pi:pi,ri:ri,name:it.name,code:'',conf:it.unclear?'chk':'',files:iff});
+      _dvAll.push({seq:++seq,pi:pi,ri:ri,name:it.name,code:'',conf:it.unclear?'chk':'',files:iff,pos:(it.pos||null)});
     }); });
   }
   // 機器数が変化したらseq採番がズレるので位置/消し込みをリセット
@@ -664,10 +665,20 @@ function _dvApplyFilter(){
   _dvList=_dvAll.filter(function(d){ return !d.files || d.files.indexOf(_dwgFile)>=0; });
   _buildShortLabels();   // ラベル(TR1/VCB2…)はその図面の機器で採番
 }
-// 【抽出時に保存したHV位置を使う】抽出結果(extracted)の item.pos(記号検出で画素正確)を
-// _dwgPos へ種別(canon)+順で割当て。これで受変電HVは◯が正確な位置に出る(確認の信用担保)。
-// 2次盤の表機器は pos が無く、従来どおり「📍位置を計算」(Vision)で配置。
+// 【抽出時に保存した位置をそのまま使う】各機器は抽出時に拾った図面位置(pos)を持つ
+//  (機器を抽出した場所=最も確実な◯の位置)。これを直接 _dwgPos に入れる=受変電HVも2次盤の表機器も
+//  クリックだけで◯が正しい位置に出る。pos が無い機器だけ、従来の記号検出(canon+順)で補完する。
 function _seedStoredPositions(){
+  // (1)各機器が持つ pos を直接採用(抽出Vision+受変電HVは記号検出で画素精度)。
+  _dvAll.forEach(function(d){
+    if(_dwgPos[d.seq]) return;
+    var ps=d.pos;
+    if(ps&&typeof ps.x==='number'){
+      _dwgPos[d.seq]={file:(typeof ps.file==='number'?ps.file:(d.files&&d.files.length?d.files[0]:0)),
+                      page:(ps.page||0), x:ps.x, y:ps.y, acc:(ps.src||'vision')};
+    }
+  });
+  // (2)pos が無い機器(旧抽出・Gemini単独等)は、記号検出の位置(extracted[].items[].pos)を canon+順で補完。
   if(!extracted||!extracted.length) return;
   var byCanon={};
   extracted.forEach(function(p){ (p.items||[]).forEach(function(it){

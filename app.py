@@ -417,8 +417,16 @@ common_spec(案件共通の仕様)として拾う。○印(=適用しない)は�
   maint_outlet(保守用コンセント付), lighting_led(盤内照明LED・ドアSW点滅),
   ceiling_fan(天井扇で換気), mccb_2ndary_terminal(低圧MCCBの2次側は端子台接続),
   cold_region(寒冷地仕様), outdoor(屋外防水型キュービクル)
+【各機器の図面上の位置 "pos" を必ず出す（確認作業用・最重要）】
+抽出した各機器(item)について、その機器がこの図面(ページ画像)のどこに描かれているかを、
+機器の図記号(四角/丸/×印/二重丸等)の中心の位置で、ページ画像の左上を(0,0)・右下を(100,100)
+とするパーセント座標で "pos":{"x":0〜100の数値,"y":0〜100の数値} として必ず付けること。
+- 指すのは「その機器を表す図記号の中心」。離れた文字ラベルでなく、記号本体の位置。
+- 分電盤/制御盤の表形式(1行=1機器)では、その機器の「行」の位置(機器名セルの中心)でよい。
+- 位置に確信が持てない機器のみ pos を省略してよい(推測で遠い位置を書かない=◯が誤って付くのを防ぐ)。
+- この pos は確認作業で図面上に◯印を付けるためだけに使う。積算コード選定には一切影響しない。
 出力は次のJSONのみ（説明文・マークダウン禁止）:
-{"panels":[{"panel":"盤名","set_attrs":{"settype":"","role":"","meter":"","phase":"","cap":"","vcb":"","op":"","unclear_specs":[]},"legend":{},"items":[{"name":"品名仕様","qty":"数量","volt":"HV|400V|200V|100V|","symbol":"A〜L|","kw":"容量数値|","breaker":"●|○|","group":"親リレー名|","load_detail":false,"parent":"","unclear":false}]}],"common_spec":{"meter_note":"","protect_cover":false,"tr_temp_alarm":false,"sc_pressure_alarm":false,"bz_electronic":false,"ctrl_dc100v":false,"maint_outlet":false,"lighting_led":false,"ceiling_fan":false,"mccb_2ndary_terminal":false,"cold_region":false,"outdoor":false}}"""
+{"panels":[{"panel":"盤名","set_attrs":{"settype":"","role":"","meter":"","phase":"","cap":"","vcb":"","op":"","unclear_specs":[]},"legend":{},"items":[{"name":"品名仕様","qty":"数量","volt":"HV|400V|200V|100V|","symbol":"A〜L|","kw":"容量数値|","breaker":"●|○|","group":"親リレー名|","pos":{"x":0,"y":0},"load_detail":false,"parent":"","unclear":false}]}],"common_spec":{"meter_note":"","protect_cover":false,"tr_temp_alarm":false,"sc_pressure_alarm":false,"bz_electronic":false,"ctrl_dc100v":false,"maint_outlet":false,"lighting_led":false,"ceiling_fan":false,"mccb_2ndary_terminal":false,"cold_region":false,"outdoor":false}}"""
 
 # ===== DXF: 文字を座標つきで抽出し、Claudeで盤・機器に構造化 =====
 def extract_dxf(cli, data_bytes):
@@ -487,7 +495,7 @@ def extract_pdf_hires(cli, data_bytes):
     all_panels=[]; dual_sum=None
     doc=fitz.open(stream=data_bytes, filetype="pdf")
     try:
-        for page in doc:
+        for _pgidx, page in enumerate(doc):
             # 3倍解像度でレンダリング(細部の文字が潰れないように・精度は不変)
             pix=page.get_pixmap(matrix=fitz.Matrix(3,3))
             png=pix.tobytes("png")
@@ -495,6 +503,14 @@ def extract_pdf_hires(cli, data_bytes):
             res=_extract_vision(cli, png, "image/png")
             png=None
             for p in res.get("panels",[]):
+                # 抽出Visionが返した各機器の図面位置(pos)に、何ページ目かを記録する
+                # (各ページを別画像でVisionに渡すため、pos座標はそのページ基準・確認ビューアで使う)。
+                for _it in p.get("items",[]):
+                    _ps=_it.get("pos")
+                    if isinstance(_ps,dict) and _ps.get("x") is not None:
+                        _ps["page"]=_pgidx
+                    elif _ps is not None:
+                        _it.pop("pos",None)   # 不正な形は捨てる
                 all_panels.append(p)
             if res.get('_dual'):   # 二重Vision突合サマリをページ横断で合算
                 if dual_sum is None: dual_sum={'dual':0,'claude_only':0,'gemini_only':0}
@@ -3759,6 +3775,9 @@ def select_from_extracted(data):
             row['raw']=it.get('name','')
             row['qty']=it.get('qty','')
             row['load_detail']=False
+            # 【確認ビューア】抽出時に各機器へ付けた図面位置(pos)を、対応する選定行へそのまま引き継ぐ。
+            #  機器を抽出した場所=最も確実な◯の位置。選定(コード/判定)には一切使わない=回帰ゼロ・advisory。
+            if isinstance(it.get('pos'),dict) and it['pos'].get('x') is not None: row['pos']=it['pos']
             if it.get('cross'): row['cross']=it['cross']   # 二重Vision突合状態(dual/claude/gemini)
             # 幹線番号(1L1,2M1,1EM2等)を抽出し、表示用に〈〉でくくる
             mfeed=re.match(r'\s*(\d+[A-Za-z]+\d*)', it.get('name','') or '')
@@ -4272,6 +4291,13 @@ def _do_extract(payload):
                 # 【図面と並べて確認】各盤に出所ファイルindexを付与(advisory・選定不変)。
                 #  確認ビューアで「開いている図面に載っている機器だけ」リスト表示するために使う。
                 p['_file']=fi
+                # 抽出Visionが返した各機器の位置(pos)に出所ファイルindexを付与(page は抽出側で付与済)。
+                # 確認ビューアはこの pos をそのまま◯の位置に使う(機器を抽出した場所=最も確実な位置)。
+                for _it in p.get('items',[]):
+                    _ps=_it.get('pos')
+                    if isinstance(_ps,dict) and _ps.get('x') is not None:
+                        _ps.setdefault('file', fi); _ps.setdefault('page', 0)
+                        _ps.setdefault('src','vision')
                 all_panels.append(p)
             if data.get('_dual'):
                 _dual_used=True
