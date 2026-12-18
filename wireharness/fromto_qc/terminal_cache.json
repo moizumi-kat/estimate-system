@@ -589,5 +589,130 @@
    ]
   },
   "is_contactor": true
+ },
+ "KHE-36HE": {
+  "parts": "SL",
+  "maker": "キムラ電機(キムデン)",
+  "type": "KHE-36HE",
+  "spec": "DINサイズLED角形表示灯 KHE-36H形・E(1窓3分割)。集合表示灯=1筐体に3色窓。各窓は独立LEDユニット(X1-X2)。共通コモンなし。整流ブリッジ内蔵でAC/DC共用・極性なし。GL(緑)/OL(橙)/RL(赤)は本機の各色窓(別部品でない)。",
+  "confidence": "high",
+  "source": "キムデン KHE-36F/H形カタログで裏取り: 形式構成(B-17)=H形+E(1窓3分割)/B(1窓2分割), 発光色は発光面『左+中+右』の順(例 G+O+R=左緑中橙右赤); 端子配置図(B-22)=分割数ぶんの独立LEDユニット, 各ユニット X1-X2 の2端子; LEDユニット回路図=1ユニットは X1-X2間に整流ブリッジB+LED+抵抗(AC/DC共用・極性なし)。図面(5-12043)の論理表示灯 GL/OL/RL は PARTS=SL=本集合表示灯の各色窓(員数シミュで裏取り: 扉面実装=SL25個+主幹個別2=27個, 仮説A(別部品100個)は不成立)。",
+  "is_collective_lamp": true,
+  "split": 3,
+  "common": false,
+  "lamp_map": {
+   "GL": {
+    "color": "G",
+    "name": "緑",
+    "terminals": [
+     "X1",
+     "X2"
+    ]
+   },
+   "OL": {
+    "color": "O",
+    "name": "橙",
+    "terminals": [
+     "X1",
+     "X2"
+    ]
+   },
+   "RL": {
+    "color": "R",
+    "name": "赤",
+    "terminals": [
+     "X1",
+     "X2"
+    ]
+   }
+  },
+  "terminals": [
+   {
+    "role": "window_G",
+    "names": [
+     "X1",
+     "X2"
+    ]
+   },
+   {
+    "role": "window_O",
+    "names": [
+     "X1",
+     "X2"
+    ]
+   },
+   {
+    "role": "window_R",
+    "names": [
+     "X1",
+     "X2"
+    ]
+   }
+  ]
+ },
+ "KHE-36HB": {
+  "parts": "SL",
+  "maker": "キムラ電機(キムデン)",
+  "type": "KHE-36HB",
+  "spec": "DINサイズLED角形表示灯 KHE-36H形・B(1窓2分割)。集合表示灯=1筐体に2色窓。各窓は独立LEDユニット(X1-X2)。共通コモンなし。整流ブリッジ内蔵でAC/DC共用・極性なし。GL(緑)/OL(橙)/RL(赤)は本機の各色窓(別部品でない)。",
+  "confidence": "high",
+  "source": "キムデン KHE-36F/H形カタログで裏取り: 形式構成(B-17)=H形+E(1窓3分割)/B(1窓2分割), 発光色は発光面『左+中+右』の順(例 G+O+R=左緑中橙右赤); 端子配置図(B-22)=分割数ぶんの独立LEDユニット, 各ユニット X1-X2 の2端子; LEDユニット回路図=1ユニットは X1-X2間に整流ブリッジB+LED+抵抗(AC/DC共用・極性なし)。図面(5-12043)の論理表示灯 GL/OL/RL は PARTS=SL=本集合表示灯の各色窓(員数シミュで裏取り: 扉面実装=SL25個+主幹個別2=27個, 仮説A(別部品100個)は不成立)。",
+  "is_collective_lamp": true,
+  "split": 2,
+  "common": false,
+  "lamp_map": {
+   "GL": {
+    "color": "G",
+    "name": "緑",
+    "terminals": [
+     "X1",
+     "X2"
+    ]
+   },
+   "RL": {
+    "color": "R",
+    "name": "赤",
+    "terminals": [
+     "X1",
+     "X2"
+    ]
+   }
+  },
+  "terminals": [
+   {
+    "role": "window_G",
+    "names": [
+     "X1",
+     "X2"
+    ]
+   },
+   {
+    "role": "window_R",
+    "names": [
+     "X1",
+     "X2"
+    ]
+   }
+  ]
+ },
+ "KHE-36F": {
+  "parts": "SL",
+  "maker": "キムラ電機(キムデン)",
+  "type": "KHE-36F",
+  "spec": "DINサイズLED角形表示灯 KHE-36F形(正方形36x36)・A(1窓全面 単色)。単一表示灯。X1-X2の2端子・整流ブリッジ内蔵AC/DC共用。",
+  "confidence": "high",
+  "source": "キムデン KHE-36F/H形カタログ(B-17/B-21)。1窓全面=X1-X2。",
+  "is_collective_lamp": false,
+  "split": 1,
+  "common": false,
+  "terminals": [
+   {
+    "role": "lamp",
+    "names": [
+     "X1",
+     "X2"
+    ]
+   }
+  ]
  }
 }
