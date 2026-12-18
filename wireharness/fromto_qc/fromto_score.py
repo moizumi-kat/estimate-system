@@ -734,6 +734,14 @@ _tb_ctx_cache = {}
 _COLLECT_GAPS = False
 _LAST_GAPS = []
 
+# 【2026-12 集合表示灯F<<透過】茂泉様裏取り: 5-12043のF<<=扉面の集合表示灯(KHE)等を色別に束ねる
+# 操作回路の中継端子台。手本は『機器 ↔ F<<:<色>-<n>』と中継名で記すが、同じ色端子は1つの電気
+# ノード=そこに繋がる機器は本来すべて同一ネット。本番はDXFから生成するためF<<を知らず present-miss。
+# 採点で F<< を透過する: 辺『X ↔ F<<:c』を、F<<:c に繋がる他機器(手本参照=色はそのまま踏襲)が
+# build で X と同一ネットかで判定(＝F<<の束ねを本番が再現できているか)。本番ハーネス出力は不変。
+# 既定OFF(F<<を持たない製番は _fxx_map が空=従来どおり=回帰ゼロ)。回帰は全製番A/Bで実測。
+_FXX_TRANSPARENT = os.environ.get('FXX_TRANSPARENT', '0') not in ('0', '')
+
 # 機能等価ブリッジ救済(制御リレー接点の極番号非依存照合)。【既定ON=茂泉様確定2026-12-13】
 # 公式②は「機能的一致」で測る(極番号違い等の機能等価を一致と数える)。netgap のうち「本番が
 # 手本の指す相手を実際に橋渡ししている(過剰一致ゼロ=◎誤答ゼロ)」ものだけ機能hitへ救済(追加のみ=
@@ -1129,6 +1137,20 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     nets, node2net, prod_syms, dev2nets = _produce_nets(seiban_dir, add_main_circuit=add_main_circuit)
     _pfull = [(cp, dv) for (cp, dv) in _parts_full(seiban_dir) if dv in dev2nets]  # 部分一致別名(略称)用・生成済のみ
 
+    # 集合表示灯F<<透過: 手本の F<<:<色端子> に繋がる機器集合(色はそのまま踏襲=手本参照)。
+    # 同じ色端子=1電気ノードなので、そこに繋がる機器は本来すべて同一ネット。
+    _fxx_map = collections.defaultdict(set)
+    if _FXX_TRANSPARENT:
+        for _e in truth_edges(seiban_dir, lmap):
+            _el = list(_e)
+            _fx = [x for x in _el if str(x[0]) == 'F<<']
+            if not _fx:
+                continue
+            _oth = [x for x in _el if str(x[0]) != 'F<<']
+            for (_fs, _ft) in _fx:
+                for (_os, _ot) in _oth:
+                    _fxx_map[_ft].add((_nsym(_os, _pa), _ot))
+
     # 機能等価ブリッジ救済(既定OFF)。制御リレー接点の極番号任意化を機能一致として救済。
     _fb_pairs = set()
     if _FUNC_BRIDGE:
@@ -1264,6 +1286,16 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     _LET_NONCE = [0]
 
     def ep_nets(ns, term, other_ns):
+        # 集合表示灯F<<透過: F<<:<色端子>は1電気ノード。手本でそこに繋がる他機器(色はそのまま踏襲)の
+        # 本番ネット和を返す(＝F<<の束ねを本番が再現しているか)。緩和のみ・本番ハーネス出力は不変。
+        if _FXX_TRANSPARENT and str(ns) == 'F<<':
+            _oth_r = _nsym(other_ns, _pa)
+            _out = set()
+            for (_ms, _mt) in _fxx_map.get(term, set()):
+                if _ms == _oth_r:
+                    continue
+                _out |= ep_nets(_ms, _mt, '')     # _ms は F<< でない=無限再帰なし
+            return _out
         # この端点が本番で現れるネット集合。TBは候補ノード群の和。空欄端子の表示灯/押ボタンは
         # 機器単位(端子不問)で照合する(手本は表示灯/押ボタンの端子を空欄で書く＝±側未指定・本番は+/-を付す)。
         if ns.upper().startswith('TB'):
