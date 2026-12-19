@@ -743,6 +743,14 @@ _LAST_GAPS = []
 # ep_netsのF<<分岐に到達しない=不変=回帰ゼロ(構造的)。FXX_TRANSPARENT=0 で明示OFF(A/B用)。
 _FXX_TRANSPARENT = os.environ.get('FXX_TRANSPARENT', '1') not in ('0', '')
 
+# 【2026-12 TB中継/集約端子台 透過】TB63/64/13/23/中継3 等=配置図(内部配置図)のみに在る操作回路の
+# 中継/集約端子台。手本は『機器 ↔ TBn』と中継名で記すが、本番はトレースで繋げない(操作回路図に
+# 描かれない物理端子台)。既存のTB畳み(('TB',回路))で救えなかったTB端点だけ、同じTBノードに手本で
+# 繋がる仲間機器(=本来1電気ノード)が build で相手と同一ネットかで透過判定(F<<透過と同型)。既存の
+# TB畳み命中は保持(res非空なら透過しない)=純加点。本番ハーネス出力は不変。既定OFF(TBは全製番に在る
+# =回帰は全製番A/Bで実測してから既定ONを判断)。TB_RELAY_TRANSPARENT=1 で有効。
+_TB_RELAY_TRANS = os.environ.get('TB_RELAY_TRANSPARENT', '0') not in ('0', '')
+
 # 機能等価ブリッジ救済(制御リレー接点の極番号非依存照合)。【既定ON=茂泉様確定2026-12-13】
 # 公式②は「機能的一致」で測る(極番号違い等の機能等価を一致と数える)。netgap のうち「本番が
 # 手本の指す相手を実際に橋渡ししている(過剰一致ゼロ=◎誤答ゼロ)」ものだけ機能hitへ救済(追加のみ=
@@ -1138,19 +1146,26 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     nets, node2net, prod_syms, dev2nets = _produce_nets(seiban_dir, add_main_circuit=add_main_circuit)
     _pfull = [(cp, dv) for (cp, dv) in _parts_full(seiban_dir) if dv in dev2nets]  # 部分一致別名(略称)用・生成済のみ
 
-    # 集合表示灯F<<透過: 手本の F<<:<色端子> に繋がる機器集合(色はそのまま踏襲=手本参照)。
-    # 同じ色端子=1電気ノードなので、そこに繋がる機器は本来すべて同一ネット。
-    _fxx_map = collections.defaultdict(set)
-    if _FXX_TRANSPARENT:
+    # 中継端子台透過(F<<=集合表示灯裏端子/TB=中継・集約端子台)。手本の中継ノードに繋がる機器集合。
+    # 同じ中継ノード=1電気ノードなので、そこに繋がる機器は本来すべて同一ネット。色/台番号は手本踏襲。
+    _fxx_map = collections.defaultdict(set)          # F<<:<色端子> -> {(機器,端子)}
+    _tb_relay_map = collections.defaultdict(set)     # (TB台, 端子) -> {(機器,端子)}
+    if _FXX_TRANSPARENT or _TB_RELAY_TRANS:
         for _e in truth_edges(seiban_dir, lmap):
             _el = list(_e)
-            _fx = [x for x in _el if str(x[0]) == 'F<<']
-            if not _fx:
-                continue
-            _oth = [x for x in _el if str(x[0]) != 'F<<']
-            for (_fs, _ft) in _fx:
-                for (_os, _ot) in _oth:
-                    _fxx_map[_ft].add((_nsym(_os, _pa), _ot))
+            for _i, (_s, _t) in enumerate(_el):
+                _ss = str(_s)
+                _is_fxx = (_ss == 'F<<')
+                _is_tb = _ss.upper().startswith('TB')
+                if (_is_fxx and _FXX_TRANSPARENT) or (_is_tb and _TB_RELAY_TRANS):
+                    for _j, (_os, _ot) in enumerate(_el):
+                        if _j == _i:
+                            continue
+                        _mate = (_nsym(str(_os), _pa), _ot)
+                        if _is_fxx:
+                            _fxx_map[_t].add(_mate)
+                        else:
+                            _tb_relay_map[(_nsym(_ss, _pa), _t)].add(_mate)
 
     # 機能等価ブリッジ救済(既定OFF)。制御リレー接点の極番号任意化を機能一致として救済。
     _fb_pairs = set()
@@ -1286,23 +1301,34 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     _BTN = re.compile(r'^(ON|OFF|BS|BT|PB|PBS|入|切)')
     _LET_NONCE = [0]
 
-    def ep_nets(ns, term, other_ns):
+    def ep_nets(ns, term, other_ns, _depth=0):
         # 集合表示灯F<<透過: F<<:<色端子>は1電気ノード。手本でそこに繋がる他機器(色はそのまま踏襲)の
         # 本番ネット和を返す(＝F<<の束ねを本番が再現しているか)。緩和のみ・本番ハーネス出力は不変。
-        if _FXX_TRANSPARENT and str(ns) == 'F<<':
+        # _depth<1=透過は1段のみ(仲間機器のネット解決で更に透過しない=無限再帰/連鎖救済を防ぐ)。
+        if _FXX_TRANSPARENT and str(ns) == 'F<<' and _depth < 1:
             _oth_r = _nsym(other_ns, _pa)
             _out = set()
             for (_ms, _mt) in _fxx_map.get(term, set()):
                 if _ms == _oth_r:
                     continue
-                _out |= ep_nets(_ms, _mt, '')     # _ms は F<< でない=無限再帰なし
+                _out |= ep_nets(_ms, _mt, '', _depth + 1)
             return _out
         # この端点が本番で現れるネット集合。TBは候補ノード群の和。空欄端子の表示灯/押ボタンは
         # 機器単位(端子不問)で照合する(手本は表示灯/押ボタンの端子を空欄で書く＝±側未指定・本番は+/-を付す)。
         if ns.upper().startswith('TB'):
             cs = node_cands(ns, term, other_ns)
             nn = [node2net[c] for c in cs if c in node2net]
-            return set().union(*nn) if nn else set()
+            _res = set().union(*nn) if nn else set()
+            if _TB_RELAY_TRANS and _depth < 1:
+                # TB中継/集約端子台 透過: 同じTBノードに手本で繋がる仲間機器(=1電気ノード)の本番ネットを
+                # 既存のTB畳み(_res)に"追加"(_res|=)。既存命中は保持=純加点・1段のみ。TB畳みが相手と別ネット
+                # だった netgap(切102↔TB13 等=配置図のみの中継端子台)も、仲間が相手と同ネットなら救う。
+                _oth_r2 = _nsym(other_ns, _pa)
+                for (_ms, _mt) in _tb_relay_map.get((_nsym(ns, _pa), term), set()):
+                    if _ms == _oth_r2:
+                        continue
+                    _res |= ep_nets(_ms, _mt, '', _depth + 1)
+            return _res
         ft_ = _fold_term(ns, term)
         # 【茂泉様確定2026-12】手本の端子が空＝製造任意(どの端子でも可)。この時はシステムの端子値
         # ('?'/空/+-/番号)を問わず機器単位で一致とみなす(表示灯/押ボタンに限らず全機器)。手本が空の端点は
