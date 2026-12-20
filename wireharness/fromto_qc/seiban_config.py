@@ -196,6 +196,30 @@ def set_style(seiban, style):
     return rec
 
 
+def door_box_connector(seiban):
+    """製番の仕様『扉⇔箱体の渡りコネクタを使うか』。True=使う / False=使わない(直結) / None=未確認。
+    扉面機器(押ボタン入/切・表示灯GL/RL/OL・集合表示灯)と箱内機器(接触器52・リレー等)を結ぶ制御線を、
+    盤内の扉⇔箱境界で渡りコネクタ(手本表記 F<<)に分割するか否か。図面に描かれない製造仕様で、製番/盤
+    サイズ/客先慣行で変わる(茂泉様確定2026-12: 推測せず製番仕様として確認ゲートで最初に人へ聞く)。
+    未確認(None)は安全側=分割しない(直結のまま=従来挙動=回帰ゼロ)。"""
+    v = get(seiban).get('door_box_connector')
+    return bool(v) if v is not None else None
+
+
+def set_door_box_connector(seiban, flag):
+    """製番の『扉⇔箱渡りコネクタ使用』仕様を設定・保存する。True/False、None でクリア(=未確認)。"""
+    cfg = _load()
+    rec = cfg.setdefault(str(seiban), {})
+    if flag is None:
+        rec.pop('door_box_connector', None)
+    else:
+        rec['door_box_connector'] = bool(flag)
+    if not rec:
+        cfg.pop(str(seiban), None)
+    _save(cfg)
+    return rec
+
+
 def added_wires(seiban):
     """人が補完した配線のリスト [{'from':{機器,番号,端子},'to':{...}}]。
     ツールが生成できない製造側の結線(制御TB渡り・device→TB 等)を人が足したもの。
@@ -225,11 +249,15 @@ def add_wire(seiban, frm, to):
 
 
 def record_decision(seiban, load_factor=None, futo_override=None,
-                    tb_assign=None, pin_confirm=None, style=None, added_wires=None):
-    """確認UIの確定内容(負荷率＋太物/内＋TB台割当＋ピン)をまとめて記録する。
-    futo_override/tb_assign/pin_confirm はいずれも辞書。None の値はクリア。戻り: 保存後の製番レコード。"""
+                    tb_assign=None, pin_confirm=None, style=None, added_wires=None,
+                    door_box_connector=None):
+    """確認UIの確定内容(負荷率＋太物/内＋TB台割当＋ピン＋扉箱渡りコネクタ仕様)をまとめて記録する。
+    futo_override/tb_assign/pin_confirm はいずれも辞書。None の値はクリア。戻り: 保存後の製番レコード。
+    door_box_connector は True/False(確認ゲートの確定値)、None は変更なし(クリアではない)。"""
     if load_factor is not None:
         set_load_factor(seiban, load_factor or None)
+    if door_box_connector is not None:
+        set_door_box_connector(seiban, bool(door_box_connector))
     for circ, futo in (futo_override or {}).items():
         set_futo_override(seiban, circ, futo)
     for circ, blk in (tb_assign or {}).items():
