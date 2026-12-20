@@ -750,14 +750,8 @@ _FXX_TRANSPARENT = os.environ.get('FXX_TRANSPARENT', '1') not in ('0', '')
 # TB畳み命中は保持(res非空なら透過しない)=純加点。本番ハーネス出力は不変。既定OFF(TBは全製番に在る
 # =回帰は全製番A/Bで実測してから既定ONを判断)。TB_RELAY_TRANSPARENT=1 で有効。
 _TB_RELAY_TRANS = os.environ.get('TB_RELAY_TRANSPARENT', '0') not in ('0', '')
-
-# 【役割別集合母線の統合(茂泉様確定2026-12-20・手本裏取り)】盤をまたぐ役割別集合母線
-# (SC=集合故障/RC=集合警報/LT=表示灯/BZ=ブザー)は線番 <base><盤n>(SC1..SC6等)で1本に繋がる
-# (手本でSC1..6=1本/RC1..6=1本を確認)。build は盤ごとに別号線で持つため、同一baseの母線号線を
-# 1ネットに統合して集合まとめ線を再現する。端子番号は製造任意なので畳む。母線号線が無い製番は不発=
-# 回帰ゼロ。環境変数 BUS_COLLECTIVE=1 で有効(A/B用・既定OFF)。base集合は手本裏取りの4種に限定。
-_BUS_COLLECTIVE = os.environ.get('BUS_COLLECTIVE', '0') not in ('0', '')
-_BUS_RE = re.compile(r'^(SC|RC|LT|BZ)\d+$')
+# 役割別集合母線(SC/RC/LT/BZ)の統合は harness_sheet.build_sheet 側で号線統合として実施
+# (本番produce出力にも反映・茂泉様確定2026-12-20)。採点は統合後のmembersで1ネット照合する。
 
 # 機能等価ブリッジ救済(制御リレー接点の極番号非依存照合)。【既定ON=茂泉様確定2026-12-13】
 # 公式②は「機能的一致」で測る(極番号違い等の機能等価を一致と数える)。netgap のうち「本番が
@@ -1030,31 +1024,6 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
             for (s, t) in members:
                 if not s.upper().startswith('TB'):
                     dev2nets[_nsym(s, {})].add(idx)
-
-    if _BUS_COLLECTIVE:
-        # 役割別集合母線(SC/RC/LT/BZ)を base ごとに1ネットへ統合(盤跨ぎの集合まとめ線)。
-        _bus_acc = collections.defaultdict(set)
-        _bus_syms = collections.defaultdict(set)
-        for row in (sheet or []):
-            _m = _BUS_RE.match(str(row.get('gousen', '') or ''))
-            if not _m:
-                continue
-            _base = _m.group(1)
-            for _mm in row.get('members', []):
-                _s = _nsym(msym(_mm), {})
-                if _s.upper().startswith('TB'):
-                    continue
-                _bus_acc[_base].add((_s, _fold_term(_s, _mm.get('terminal') or '')))
-                _bus_syms[_base].add(_s)
-        for _base, _ns in _bus_acc.items():
-            if len(_ns) < 2:
-                continue
-            _idx = len(nets)
-            nets.append(set(_ns))
-            for _n in _ns:
-                node2net[_n].add(_idx)
-            for _s in _bus_syms[_base]:
-                dev2nets[_s].add(_idx)
 
     if add_main_circuit:
         # 主回路ハーネス線(LUG→遮断器→TB・接地)を生成してネット追加(トレーサが出せない相別配線)。

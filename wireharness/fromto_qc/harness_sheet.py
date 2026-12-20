@@ -26,6 +26,47 @@ from .geometry import norm
 from . import spec_rules as _sr2
 DEFAULT_WIRE = (_sr2.wire_type('control'), _sr2.CONTROL_MIN_SIZE)   # = ('IV', '1.25')
 
+# 【役割別集合母線の統合(茂泉様確定2026-12-20・手本裏取り)】盤をまたぐ役割別集合母線
+# (SC=集合故障/RC=集合警報/LT=表示灯/BZ=ブザー)は線番 <base><盤n>(SC1..SC6等)で1本に繋がる
+# (手本でSC1..6=1本/RC1..6=1本を確認・役割も茂泉様確認)。build は盤ごとに別号線で持つため、同一base
+# の母線号線を1号線へ統合する(members結合=1電気ネット)。盤跨ぎの渡りは connector_crossover が
+# 統合後の多盤号線から生成、採点は結合membersで1ネット照合。母線号線が無い製番は不発=回帰ゼロ。
+# 環境変数 BUS_COLLECTIVE=0 で従来(盤ごと別号線)に戻せる(A/B用)。既定ON。
+import os as _os_bc
+_BUS_COLLECTIVE = _os_bc.environ.get('BUS_COLLECTIVE', '1') not in ('0', '')
+_BUS_RE = re.compile(r'^(SC|RC|LT|BZ)\d+$')
+
+
+def _merge_role_buses(out):
+    """役割別集合母線(SC/RC/LT/BZ)の号線を base ごとに1号線へ統合する。"""
+    if not _BUS_COLLECTIVE:
+        return out
+    groups = collections.defaultdict(list)
+    for i, row in enumerate(out):
+        m = _BUS_RE.match(str(row.get('gousen', '') or ''))
+        if m:
+            groups[m.group(1)].append(i)
+    drop = set()
+    for base, idxs in groups.items():
+        if len(idxs) < 2:
+            continue
+        head = out[idxs[0]]
+        mem = list(head.get('members', []))
+        wires = list(head.get('wires', []))
+        seen = {(m.get('device'), m.get('no'), m.get('terminal')) for m in mem}
+        for j in idxs[1:]:
+            for m in out[j].get('members', []):
+                k = (m.get('device'), m.get('no'), m.get('terminal'))
+                if k not in seen:
+                    seen.add(k)
+                    mem.append(m)
+            wires.extend(out[j].get('wires', []))
+            drop.add(j)
+        head['members'] = mem
+        head['wires'] = wires
+        # gousen は先頭セグメント名(SC1等)を保持(bare base へ改名すると既存'LT'等と衝突するため)。
+    return [r for i, r in enumerate(out) if i not in drop]
+
 # 主回路節点(M@…)の「単一機器の全端子束ね」も誤グルーピング除外に含める(0an拡張)。
 # 実測A/Bでスコア不変(②は不変=手本に無い)かつ成果物の物理不能な配線(遮断器2-4-6=相短絡
 # 等、出力2/4/6+コイルA1A2・補助13/14を1ネットに束ねた誤り)を除去できるため既定True。
@@ -261,7 +302,7 @@ def build_sheet(seq_paths, skel_paths=None, seiban='', place_of=None, priority='
                           'from_pos': (ma['x'], ma['y']), 'to_pos': (mb['x'], mb['y'])})
         out.append({'gousen': g, 'kind': kind, 'size': size,
                     'members': [idx[k] for k in idx], 'wires': wires})
-    return out
+    return _merge_role_buses(out)
 
 
 def to_csv(sheet, path):
