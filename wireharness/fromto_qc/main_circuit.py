@@ -1246,6 +1246,31 @@ def _thermals(draw_paths):
     return out
 
 
+def _star_delta_circuits(draw_paths):
+    """スターデルタ始動回路の集合(主接触器52+デルタ接触器42+スター接触器6が揃う回路)。
+    手本5-12043 c401で裏取り: モータは6線(U1V1W1/U2V2W2)でTB(負荷)へ落ちる。
+      52(主)出力2/4/6 → TB:<c>U1/V1/W1 (巻線1・ストレート)
+      51(OL)出力2/4/6 → TB:<c>V2/W2/U2 (巻線2・デルタ結線で1相回転)
+    主回路の相配線は単線図に描かれない(人が極数から起こす)。デルタ結線の向きは図面に無い
+    設計/慣行で、現状コーパスは star-delta 1例(N=1)のため生成辺は要確認(○)止め=◎誤答ゼロ。
+    42+6+52 が揃う回路のみ発火(他盤は空=回帰ゼロ)。"""
+    by_circ = collections.defaultdict(set)
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            d = {a.dxf.tag: (a.dxf.text or '').strip() for a in ins.attribs}
+            dev = d.get('DEVICE', '').upper()
+            no = str(d.get('DEVICE1', ''))
+            if re.fullmatch(r'\d{3}', no) and dev in ('52', '42', '6'):
+                by_circ[no].add(dev)
+    return set(c for c, s in by_circ.items() if {'52', '42', '6'} <= s)
+
+
 def _main_control_powers(draw_paths):
     """主制御電源 CP の記号集合 {'CP-<群>'}。DEVICE=CP かつ番号が1-2桁(=群・引込給電)のもの。
     3桁番号(CP-102等=per回路・遮断器出力給電)は対象外(既にトレーサ捕捉)。"""
@@ -2552,6 +2577,31 @@ def generate(draw_paths, load_factor=None, seiban=None):
             if ph in info.get('phases', set()):
                 wires.append({'from': f'51-{circ}:{_OUT[ph]}', 'to': f'{tb}:{circ}{ph}',
                               'circuit': circ, 'phase': ph, 'confidence': '要確認'})
+    # スターデルタ始動回路(主52+デルタ42+スター6)のモータ巻線配線。14sq太物のためpmが
+    # U/V/Wを抑制するが、モータ6線(U1V1W1/U2V2W2→負荷TB)は5.5sqの内部配線で手本に実在する
+    # (5-12043 c401=52/51/42/6/MCCB/TB41が全て同一箱4=内部配線・渡りでない)。52(主)→巻線1
+    # (straight)・51(OL)→巻線2(デルタ1相回転 U→V2/V→W2/W→U2)。デルタ向きは図面に無い設計/慣行
+    # (N=1)のため要確認(○)止め=◎誤答ゼロ。42+6+52が揃う回路のみ発火=回帰ゼロ。TB台番号は
+    # 回路番号ルール(0af: 3桁 c→先頭+末尾桁、401→TB41)で確定。
+    # 小型(frame≤100=約11kW以下)のスターデルタだけ発火。小型はモータ6線が5.5sqで盤内TBへ
+    # 落ちる(手本401=frame100・リード5.5sq・TB41経由で採点対象)。大型(frame250=15-30kW)は
+    # 太線がモータへ直結=場外でFromToに出ない(5-12043 c103/203/301/302=52/51主端子に配線無し)。
+    # frameはMCCBフレーム(図面読取可)=モータ容量の代理。小型のみ=手本一致かつ回帰ゼロ。
+    _SD_SET1 = {'U': 'U1', 'V': 'V1', 'W': 'W1'}      # 主接触器52→モータ巻線1(ストレート)
+    _SD_SET2 = {'U': 'V2', 'V': 'W2', 'W': 'U2'}      # 熱動51→モータ巻線2(デルタ1相回転・手本裏取り)
+    _sd_on = __import__('os').environ.get('SD_MOTOR_LEADS', '1') not in ('0', '')
+    for circ in (sorted(_star_delta_circuits(draw_paths), key=lambda c: (len(c), c)) if _sd_on else []):
+        if circ not in brk:
+            continue
+        _fr = pm.get(circ, {}).get('frame')
+        if not (_fr is not None and _fr <= 100):
+            continue
+        tb = f'TB-{circ[0]}{circ[-1]}' if re.fullmatch(r'\d{3}', circ) else tbsym(circ)
+        for ph in ('U', 'V', 'W'):
+            wires.append({'from': f'52-{circ}:{_OUT[ph]}', 'to': f'{tb}:{circ}{_SD_SET1[ph]}',
+                          'circuit': circ, 'phase': ph, 'confidence': '要確認'})
+            wires.append({'from': f'51-{circ}:{_OUT[ph]}', 'to': f'{tb}:{circ}{_SD_SET2[ph]}',
+                          'circuit': circ, 'phase': ph, 'confidence': '要確認'})
     # 漏電分岐(ELCB)の熱動(51)操作ヒューズ FCO: ELCB-<n>:2→FCO-<n>:1 / FCO-<n>:2→51-<n>:95
     # (手本 5-21094: 漏電遮断器の過負荷警報回路にヒューズFCOを挿入)。ELCB主回路かつ熱動51のある
     # 回路のみ発火(他盤は空=回帰ゼロ)。FCOヒューズは図面に実在(F-10BS)・名前は手本のFCO。
