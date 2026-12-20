@@ -296,9 +296,21 @@ def produce(seq_paths, skel_paths=None, seiban='', layout_path=None, strict=True
                     _g = _r.get('gousen')
                     for _w in (_r.get('wires') or []):
                         _flat.append(dict(_w, gousen=_w.get('gousen') or _g))
+                _dbc = None
+                if seiban:
+                    try:
+                        from . import seiban_config as _scfg
+                        _dbc = _scfg.door_box_connector(seiban)
+                    except Exception:
+                        _dbc = None
                 out['crossings'] = _cce.generate_edge({'wires': _flat}, _pan,
-                                                      skel_paths=skel_paths, seq_paths=seq_paths)
+                                                      skel_paths=skel_paths, seq_paths=seq_paths,
+                                                      door_box_connector=_dbc)
                 out['summary']['盤間渡り(R-F/L-F)'] = len(out['crossings'].get('control', []))
+                if out['crossings'].get('box_door'):
+                    out['summary']['扉箱渡り候補'] = len(out['crossings']['box_door'])
+                    out['summary']['扉箱渡りコネクタ仕様'] = (
+                        '使用(◎)' if _dbc is True else '直結(除外)' if _dbc is False else '未確認(○)')
                 if out['crossings'].get('power'):
                     out['summary']['盤間渡り(太物)'] = len(out['crossings']['power'])
         except Exception:

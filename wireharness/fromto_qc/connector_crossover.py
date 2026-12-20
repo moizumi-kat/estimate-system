@@ -514,7 +514,8 @@ def _finalize_cross(cross, wires, bases, skel_paths, seq_paths, conf_cap=None):
     return out
 
 
-def generate_edge(routed, panel_of, skel_paths=None, seq_paths=None):
+def generate_edge(routed, panel_of, skel_paths=None, seq_paths=None,
+                  door_box_connector=None):
     """【edge-level 盤間渡り生成(茂泉様確定2026-12)】DCT(機器相番号)が無くても、内部配置図
     由来の device→盤 地図(panel_of: {dev+no: 盤})で盤間渡りを検出する。
 
@@ -566,8 +567,19 @@ def generate_edge(routed, panel_of, skel_paths=None, seq_paths=None):
     box_door = set()
     for g, nums in panel_nums.items():
         if len(nums) == 1:
-            conf_cap.add(g)
             box_door.add(g)
+    # 扉⇔箱の渡りコネクタを使うかは製番仕様=確認ゲート(door_box_connector)で決める
+    # (茂泉様確定2026-12: 推測せず最初に人へ聞く)。
+    #   True  = 使う     → 箱扉渡り号線をコネクタとして出す(◎。'#'フォールバック分のみ○)
+    #   False = 使わない → 直結仕様=コネクタにしない(箱扉渡り号線を出力から除外)
+    #   None  = 未確認   → 従来どおり○止め(要確認)=回帰ゼロ
+    if door_box_connector is False:
+        for g in box_door:
+            cross.pop(g, None)
+    elif door_box_connector is True:
+        pass                              # ◎可(conf_capへ入れない)
+    else:
+        conf_cap |= box_door              # 未確認=○止め(従来挙動)
     out = _finalize_cross(dict(cross), wires, bases, skel_paths, seq_paths,
                           conf_cap=conf_cap)
     out['box_door'] = sorted(box_door)   # 箱扉渡り(確認ゲート対象)の号線

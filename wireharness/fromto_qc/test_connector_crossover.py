@@ -258,3 +258,27 @@ def test_rows_passthrough_face_relayed():
     rows = CC._rows(control=[('X', '1', '3')], power=[], face_order=['1', '2', '3'])
     faces = sorted({r['面'] for r in rows})
     assert faces == ['1', '2', '3']               # 通過面2にも中継コネクタ
+
+
+def test_door_box_connector_gate():
+    # 扉⇔箱渡り(同一盤番号・箱N↔扉N)は製番仕様=確認ゲート(door_box_connector)で分岐する。
+    # G1=入102(扉1)↔52102(箱1)=箱扉渡り / XP=52102(箱1)↔52202(箱2)=盤間渡り(ゲート非対象)。
+    wires = [_wire('102-06', '入', '102', '', '52', '102', '13'),
+             _wire('XP', '52', '102', 'A2', '52', '202', 'A2')]
+    panel_of = {'入102': '扉1', '52102': '箱1', '52202': '箱2'}
+    # None(未確認)=○止め(従来)
+    o = CC.generate_edge({'wires': wires}, panel_of, door_box_connector=None)
+    assert '102-06' in o['box_door']
+    assert '102-06' in {g for g, s, r in o['control']}
+    assert o['conf']['102-06'] == '○'
+    # True(使用)=◎
+    o = CC.generate_edge({'wires': wires}, panel_of, door_box_connector=True)
+    assert o['conf']['102-06'] == '◎'
+    # False(直結)=コネクタに出さない
+    o = CC.generate_edge({'wires': wires}, panel_of, door_box_connector=False)
+    assert '102-06' not in {g for g, s, r in o['control']}
+    assert '102-06' not in {g for g, s, r in o['power']}
+    # 盤間渡り(XP)はゲートに依らず常にコネクタ
+    for spec in (None, True, False):
+        o = CC.generate_edge({'wires': wires}, panel_of, door_box_connector=spec)
+        assert 'XP' in {g for g, s, r in o['control']} | {g for g, s, r in o['power']}
