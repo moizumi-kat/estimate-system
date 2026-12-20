@@ -13,6 +13,7 @@ TB名が盤を符号化するのは設計規約(circ2tb/台番号と同根)。x�
 
 これで (a)集合警報グループ化=盤ごと (b)TBの盤内まとめ を正しく出せる。
 """
+import collections
 import glob
 import os
 import re
@@ -28,6 +29,16 @@ _X_PAD = 100.0      # 帯端のあそび
 # 8サブ面モデル(箱体/扉ブロックINSERTを面の正)を使う。環境変数 BOX_FACE_MODEL=0 で従来の
 # x帯+TB盤桁へ戻す(A/B用)。既定ON(茂泉様確定2026-12)。
 _BOX_FACE_MODEL = (os.environ.get('BOX_FACE_MODEL', '1') != '0')
+
+# 扉機器(表示灯/押ボタン/集合表示灯)を外形図(扉面図)で扉へ帰属させる(茂泉様確定2026-12-20)。
+# 扉機器はスキマティック名(GL/OL/RL-NNN 等)と外形図名(SL-NNN 窓 等)が食い違うため、名前一致では
+# 外形図の扉に乗らず、最寄りアンカー継承で『箱』へ落ちていた。外形図に配置された機器(=扉に確定)から
+# 『回路→扉』マップを作り、スキマティックの扉型機器を回路番号で同じ扉へ割り当てる(箱→扉の訂正)。
+# 箱機器(MCCB/52/43/86X/30X/CP/TB 等)は一切触らない=◎誤答ゼロ。外形図に扉機器が無い製番は
+# マップ空=不変=回帰ゼロ。環境変数 DOOR_OUTLINE_ASSIGN=0 で従来(箱のまま)に戻せる(A/B用)。
+_DOOR_OUTLINE_ASSIGN = (os.environ.get('DOOR_OUTLINE_ASSIGN', '1') != '0')
+# 扉に付く操作者向け機器の型(表示灯・押ボタン・集合表示灯)。箱内機器は含めない。
+_DOOR_TYPE_RE = re.compile(r'^(GL|OL|RL|PL|WL|SL|BL|YL|入|切|ON|OFF|PB|PBS|KHE)\d')
 
 
 def _layout_paths(seiban_dir):
@@ -262,6 +273,36 @@ def _nsym(dev, no):
     return f'{dev}{no}'
 
 
+def _outline_door_map(placed):
+    """外形図(扉面図)で『扉』に配置された機器から 回路番号→扉 を作る。
+    外形図の機器(SL-NNN窓・OL/GL-NNN・押ボタン等)は末尾3桁が回路番号。多数決で回路→扉を決める。"""
+    c2d = collections.defaultdict(collections.Counter)
+    for sym, face in placed.items():
+        if not str(face).startswith('扉'):
+            continue
+        m = re.search(r'(\d{3})$', str(sym))
+        if m:
+            c2d[m.group(1)][face] += 1
+    return {c: cn.most_common(1)[0][0] for c, cn in c2d.items()}
+
+
+def _apply_outline_door(out, placed):
+    """スキマティックの扉型機器(表示灯/押ボタン/集合表示灯)を、外形図の回路→扉マップで扉へ訂正する。
+    箱機器は触らない。マップに無い回路・扉型でない機器は不変=◎誤答ゼロ/回帰ゼロ。"""
+    if not _DOOR_OUTLINE_ASSIGN:
+        return out
+    c2d = _outline_door_map(placed)
+    if not c2d:
+        return out
+    for sym in list(out.keys()):
+        if not _DOOR_TYPE_RE.match(str(sym)):
+            continue
+        m = re.search(r'(\d{3})$', str(sym))
+        if m and m.group(1) in c2d:
+            out[sym] = c2d[m.group(1)]
+    return out
+
+
 def device_panel(seiban_dir):
     """全機器 → 盤ID の確実な帰属(茂泉様確定の方針)。
       1. 内部配置図に置かれた機器 → 板金箱(帯)の盤桁(build_panel_model)。
@@ -306,7 +347,7 @@ def device_panel(seiban_dir):
                     continue
                 best = min(anchor, key=lambda t: (t[0] - x) ** 2 + (t[1] - y) ** 2)
                 out[sym] = best[2]
-        return out
+        return _apply_outline_door(out, model['placed'])
     # 配置図に実在する盤のみ有効(TB51 等=端子台番号で盤でない盤桁を弾く=◎誤答ゼロ)。
     valid = set(str(c) for c in model['placed'].values()) or None
     # スキマティック各シートで TB<盤桁> 位置を集め、未帰属機器を最寄りTBの盤へ
@@ -342,7 +383,7 @@ def device_panel(seiban_dir):
             # 最寄りTB<盤桁>の盤を継承(同一シート内)
             best = min(tbpos, key=lambda t: (t[0] - x) ** 2 + (t[1] - y) ** 2)
             out[sym] = best[2]
-    return out
+    return _apply_outline_door(out, model['placed'])
 
 
 if __name__ == '__main__':
