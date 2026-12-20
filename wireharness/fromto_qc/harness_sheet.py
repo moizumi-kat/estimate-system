@@ -34,18 +34,35 @@ DEFAULT_WIRE = (_sr2.wire_type('control'), _sr2.CONTROL_MIN_SIZE)   # = ('IV', '
 # 環境変数 BUS_COLLECTIVE=0 で従来(盤ごと別号線)に戻せる(A/B用)。既定ON。
 import os as _os_bc
 _BUS_COLLECTIVE = _os_bc.environ.get('BUS_COLLECTIVE', '1') not in ('0', '')
-_BUS_RE = re.compile(r'^(SC|RC|LT|BZ)\d+$')
+# 役割別集合母線の線番パターン(手本裏取り・茂泉様確定)。2種の命名がある:
+#   (A) base+盤番号: SC1..SC6(集合故障)/RC(集合警報)/LT(表示灯)/BZ(ブザー)。
+#   (B) 盤番号+base: 1R1..6R1(CP制御電源R相)/S1(S)/T1(T)/1V1..(電圧計VM)/V2。
+# ※主回路相の 1R..6R(末尾数字なし)は480機器の巨大ネット＝統合しない(末尾数字の有無で峻別)。
+_BUS_RE_A = re.compile(r'^(SC|RC|LT|BZ)\d+$')
+_BUS_RE_B = re.compile(r'^[1-6](R1|S1|T1|V1|V2)$')
+
+
+def _bus_base(g):
+    """号線名 → 集合母線の base(役割キー)。母線でなければ None。"""
+    g = str(g or '')
+    m = _BUS_RE_A.match(g)
+    if m:
+        return m.group(1)
+    m = _BUS_RE_B.match(g)
+    if m:
+        return m.group(1)
+    return None
 
 
 def _merge_role_buses(out):
-    """役割別集合母線(SC/RC/LT/BZ)の号線を base ごとに1号線へ統合する。"""
+    """役割別集合母線(SC/RC/LT/BZ・CP電源R1/S1/T1・電圧計V1/V2)の号線を base ごとに1号線へ統合する。"""
     if not _BUS_COLLECTIVE:
         return out
     groups = collections.defaultdict(list)
     for i, row in enumerate(out):
-        m = _BUS_RE.match(str(row.get('gousen', '') or ''))
-        if m:
-            groups[m.group(1)].append(i)
+        b = _bus_base(row.get('gousen', ''))
+        if b:
+            groups[b].append(i)
     drop = set()
     for base, idxs in groups.items():
         if len(idxs) < 2:
