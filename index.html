@@ -65,6 +65,11 @@ select{font-size:13px;padding:5px 6px;border:1px solid #bbb;border-radius:6px;ma
 #dwgInner .blob.sel{width:7px;height:7px;background:rgba(224,0,0,.08);border-color:#e00000;border-width:1.2px;animation:bpul 1s ease-in-out infinite}
 #dwgInner .blob.on{width:7px;height:7px;background:rgba(21,101,192,.1);border-color:#1565c0;border-width:1.2px;animation:none}
 #dwgInner .blob.on.sel{width:7px;height:7px;background:rgba(21,101,192,.14);border-color:#1565c0;border-width:1.2px;animation:none}
+/* 分電盤など表形式の機器は点◯でなく「行全体を帯」でハイライト(茂泉様)。x位置の誤差に強い。選択=赤・確認=青。 */
+#dwgInner .rowband{position:absolute;transform:translate(-50%,-50%);height:2.2%;border-radius:2px;z-index:2;cursor:pointer;background:rgba(17,17,17,.04);border:1px solid rgba(17,17,17,.4);box-sizing:border-box;transition:background .15s,border-color .15s}
+#dwgInner .rowband.sel{background:rgba(224,0,0,.14);border-color:#e00000;border-width:1.5px;animation:bpul 1s ease-in-out infinite}
+#dwgInner .rowband.on{background:rgba(21,101,192,.16);border-color:#1565c0;border-width:1.5px;animation:none}
+#dwgInner .rowband.on.sel{background:rgba(21,101,192,.22);border-color:#1565c0;border-width:1.5px;animation:none}
 @keyframes bpul{0%,100%{opacity:.7}50%{opacity:1}}
 #dwgInner .callout{position:absolute;transform:translate(10px,-50%);background:#c0392b;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;white-space:nowrap;z-index:7;box-shadow:0 1px 5px rgba(0,0,0,.35);pointer-events:none;display:none}
 /* 記号検出の枠(advisory)。既定は淡色、選択部品に一致する記号だけ .hot で強調。 */
@@ -604,7 +609,7 @@ let _dwgPos={};     // seq -> {file,page,x,y}  位置(AI推定・ページ移動
 let _dwgChk={};     // seq -> true  確認済み(消し込み)
 let _dwgColored=false;   // 記号着色の表示中フラグ(advisory)
 let _dwgMarkOn=false;    // 記号枠オーバーレイの表示中フラグ(対象部品だけ着色)
-let _dwgLabelMode='sel'; // ラベル表示: 'sel'=選択機器のみ(既定・線の洪水を防ぐ) / 'all'=全部 / 'off'=なし
+let _dwgLabelMode='all'; // ラベル表示: 'all'=表示中すべて(既定・各◯/帯の脇に記号) / 'sel'=選択機器のみ / 'off'=なし
 let _dwgMarks={};        // "file:page" -> [{dev,canon,x,y,w,h,cx,cy,color}]  記号検出の座標(キャッシュ)
 let _dwgSymCal={};       // file -> {set,zoom}  記号検出の校正(セット/描画倍率)をファイル単位でキャッシュ
 let _dwgShort={};        // seq -> 短い英字ラベル(TR1/VCB/LBS2… / 種別不明は番号)
@@ -798,7 +803,7 @@ async function dwgShowPage(){
 // 確認済みは表示され続ける(消し込みの進捗が見える)。番号ピンは出さない=◯と記号のみ(茂泉様要望)。
 function _dwgDrawMarks(){
   const inner=document.getElementById('dwgInner'); if(!inner)return;
-  inner.querySelectorAll('.pin,.blob,.dlabel').forEach(e=>e.remove());
+  inner.querySelectorAll('.pin,.blob,.dlabel,.rowband').forEach(e=>e.remove());
   var svg=document.getElementById('dwgLeads');
   if(!svg){ svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.id='dwgLeads';
     svg.setAttribute('viewBox','0 0 100 100'); svg.setAttribute('preserveAspectRatio','none'); inner.appendChild(svg); }
@@ -807,17 +812,27 @@ function _dwgDrawMarks(){
   var here=_dvList.filter(function(d){var p=_dwgPos[d.seq];return p&&p.file===_dwgFile&&p.page===_dwgPage&&(_dwgChk[d.seq]||_dwgCur===d.seq);});
   if(!here.length) return;
   here.forEach(function(d){ var ps=_dwgPos[d.seq];
-    var bl=document.createElement('div');
-    bl.className='blob'+(_dwgChk[d.seq]?' on':'')+(_dwgCur===d.seq?' sel':'');
-    bl.id='dblob'+d.seq; bl.style.left=ps.x+'%'; bl.style.top=ps.y+'%';
-    bl.onclick=function(ev){ev.stopPropagation();dwgSelDev(d.seq);};
-    inner.appendChild(bl);
+    var st=(_dwgChk[d.seq]?' on':'')+(_dwgCur===d.seq?' sel':'');
+    if(_dwgCanon(d.name)){
+      // 受変電HV=記号(点)なので小さい◯でピンポイント表示。
+      var bl=document.createElement('div');
+      bl.className='blob'+st; bl.id='dblob'+d.seq;
+      bl.style.left=ps.x+'%'; bl.style.top=ps.y+'%';
+      bl.onclick=function(ev){ev.stopPropagation();dwgSelDev(d.seq);};
+      inner.appendChild(bl);
+    }else{
+      // 分電盤など表形式=行全体を帯でハイライト(x位置の誤差に強い・その行と分かる)。
+      var bd=document.createElement('div');
+      bd.className='rowband'+st; bd.id='dblob'+d.seq;
+      bd.style.left=ps.x+'%'; bd.style.top=ps.y+'%'; bd.style.width='22%';
+      bd.onclick=function(ev){ev.stopPropagation();dwgSelDev(d.seq);};
+      inner.appendChild(bd);
+    }
   });
-  // ラベルは表示モードに従う: 'sel'(既定)=今タップした機器だけ / 'all'=表示中すべて / 'off'=なし。
-  // 多数を確認済みにすると全部にラベル＋引出線が出て図面が埋まる→既定は選択中のみ(確認済みは小さい◯だけ)。
+  // ラベル(機器の記号/番号)は◯・帯の脇に付ける。既定'all'=表示中すべて/'sel'=選択中のみ/'off'=なし。
   var targets = (_dwgLabelMode==='off') ? []
-              : (_dwgLabelMode==='all') ? here
-              : here.filter(function(d){return _dwgCur===d.seq;});
+              : (_dwgLabelMode==='sel') ? here.filter(function(d){return _dwgCur===d.seq;})
+              : here;
   if(!targets.length) return;
   // --- ラベル配置(衝突回避・%空間) ---
   var iw=inner.clientWidth||1000, ih=inner.clientHeight||1400;
