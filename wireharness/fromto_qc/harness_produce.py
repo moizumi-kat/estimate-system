@@ -26,6 +26,10 @@ import os as _os
 # 内部配置図の盤帰属(panel_assign)で盤間直接電線(非TB↔非TB・別盤)を拾い R-F(P)/L-F(R) を出す。
 # 追加のみ=既存sheet/summaryは不変=回帰ゼロ。環境変数 EDGE_WATARI=0 で無効化(A/B用)。
 _EDGE_WATARI = (_os.environ.get('EDGE_WATARI', '1') != '0')
+# ロケーター(内部配置図の対応表)による機器名の仮名称(A/B/C)置換。茂泉様確定2026-12-21:
+# 「ロケーターによる名前変更はゼロ」=既定OFF。実機器名(元の名前)のまま From-To を出す。
+# 旧挙動(手本ハーネス表の相番号呼称へ置換)が要るときだけ LOCATOR_RENAME=1。
+_LOCATOR_RENAME = (_os.environ.get('LOCATOR_RENAME', '0') not in ('0', ''))
 
 # 「不備ではない」= 盤外/予備/別ハーネスで結線される(確認不要)カテゴリ
 _NOT_DEFECT_CATS = {'external', 'offsheet'}
@@ -1531,16 +1535,18 @@ def produce_seiban(files, seiban='', out_dir='.', topology='connection', physica
     seq, skel, dct = _classify_seiban_files(files)
     routed = route_and_length(seq, skel_paths=skel, seiban=seiban, dct_paths=dct,
                               topology=topology, physical=physical)
-    # 内部配置図のロケーター対応表(実機器→仮名称A,B,C…)があれば From-To をその呼称へ置換。
-    # 製造現場のハーネスシートに合わせる。対応表が無ければ不変(回帰ゼロ)。
-    try:
-        from . import locator_map as _lmap
-        _lm = _lmap.build_map(dct)
-        if _lm.get('by_actual'):
-            _lmap.apply_to_routed(routed, _lm)
-            routed.setdefault('summary', {})['ロケーター置換'] = len(_lm['by_actual'])
-    except Exception:
-        pass
+    # 内部配置図のロケーター対応表(実機器→仮名称A,B,C…)で From-To を仮名称へ置換する旧挙動。
+    # 茂泉様確定2026-12-21: 「ロケーターによる名前変更はゼロ」=既定OFF。実機器名(元の名前)で出す。
+    # LOCATOR_RENAME=1 のときだけ従来の相番号呼称へ置換(対応表が無ければ不変)。
+    if _LOCATOR_RENAME:
+        try:
+            from . import locator_map as _lmap
+            _lm = _lmap.build_map(dct)
+            if _lm.get('by_actual'):
+                _lmap.apply_to_routed(routed, _lm)
+                routed.setdefault('summary', {})['ロケーター置換'] = len(_lm['by_actual'])
+        except Exception:
+            pass
     dec = duct_decision(seq, skel_paths=skel, seiban=seiban, dct_paths=dct)
     ec = electrical_check(seq, skel_paths=skel, seiban=seiban)
     fb = design_feedback(seq, skel_paths=skel, seiban=seiban, out_dir=out_dir)
