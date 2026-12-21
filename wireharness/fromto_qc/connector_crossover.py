@@ -525,64 +525,75 @@ def generate_edge(routed, panel_of, skel_paths=None, seq_paths=None,
     これにより「別分岐のTBが同じ号線に居るだけ」でネット全体を除外する粗さ(偽陰性)を避ける。
     端子番号(白-N)は製造任意=連番付番(手本と異なって可)。panel_of が空なら空(回帰ゼロ)。
     戻りは generate と同形式({'control','power','faces','conf','conflicts','sizes','rows'})。"""
-    wires = routed.get('wires', [])
-    if not panel_of or not wires:
+    wires_raw = routed.get('wires', [])
+    if not panel_of or not wires_raw:
         return {'control': [], 'power': [], 'faces': 0,
                 'conf': {}, 'conflicts': [], 'rows': []}
     bases = build_circuit_bases(skel_paths)
-    if bases:
-        wires = [dict(w, gousen=normalize_gousen(w.get('gousen'), bases)) for w in wires]
+    # 盤間渡りは正規化号線(回路ベース)で照合=手本の回路ベースと一致。扉箱渡りは生号線で区別する
+    # (各回路の扉制御信号 102-05/06 等は正規化で回路ベース'102'へ潰れ消えるため=茂泉様確定2026-12-21)。
+    wires = ([dict(w, gousen=normalize_gousen(w.get('gousen'), bases)) for w in wires_raw]
+             if bases else wires_raw)
 
     def _esym(e):
         return f"{(e.get('device') or '').strip()}{(e.get('no') or '').strip()}"
 
+    def _pnum(face):
+        m = re.search(r'(\d+)', str(face))
+        return m.group(1) if m else str(face)
+
+    # 扉に付く操作者向け機器(押ボタン入/切・表示灯・ブザー等)。扉箱渡りは『扉機器↔箱機器』の
+    # 制御信号のみを対象にする=制御電源母線(1R/2R..)・警報(86X)・主回路相(102R)・マーカー(M@)等の
+    # 箱↔箱信号が面差で紛れ込む過剰を原理的に除外(◎誤答ゼロ)。
+    _DOOR_DEV_RE = re.compile(r'^(入|切|ON|OFF|GL|OL|RL|WL|SL|BL|YL|PL|BZ|KHE|PB|PBS|BS|BT)')
+
+    # --- (1) 盤間渡り(別"盤番号"): 正規化号線で照合(従来どおり=回帰ゼロ) ---
     cross = collections.defaultdict(set)
     conf_cap = set()        # 盤桁未確定(フォールバック帯='#'付き)が絡む号線→○止め(◎誤答ゼロ)
-    panel_nums = collections.defaultdict(set)   # 号線→跨いだ物理盤番号の集合
     for w in wires:
         g = w.get('gousen')
         if not g or g in COLORS:
             continue
-        pe = w.get('from') or {}
-        qe = w.get('to') or {}
-        mp = _esym(pe)
-        mq = _esym(qe)
+        mp = _esym(w.get('from') or {})
+        mq = _esym(w.get('to') or {})
         if mp.upper().startswith('TB') or mq.upper().startswith('TB'):
             continue                        # TB経由の電線=コネクタでない
         pp = panel_of.get(mp)
         pq = panel_of.get(mq)
-        if pp and pq and str(pp) != str(pq):
-            cross[g].update([str(pp), str(pq)])   # 非TB↔非TB の盤間直接電線=コネクタ
-            # 盤桁が確定(配置図のTB盤桁由来=数字等)でない帯(ファイル名#座標のフォールバック)は
-            # 1盤の過分割の可能性(例 4-21088=実質1盤を2帯に割る)→◎にせず○止め(要確認)。
+        if pp and pq and str(pp) != str(pq) and _pnum(pp) != _pnum(pq):
+            cross[g].update([str(pp), str(pq)])   # 別盤番号=盤間直接配線=コネクタ
             if '#' in str(pp) or '#' in str(pq):
-                conf_cap.add(g)
-            # 面ID(箱N/扉N)から物理盤番号を抽出(箱扉渡りと盤間渡りの区別用)。
-            for face in (str(pp), str(pq)):
-                mnum = re.search(r'(\d+)', face)
-                panel_nums[g].add(mnum.group(1) if mnum else face)
-    # 箱⇔扉渡り(同一盤番号のみ=箱Nと扉N間)は、コネクタか直接配線かが案件仕様依存(茂泉様確定
-    # 2026-12: 中パネル-扉間のコネクタは少数・仕様で決まる)→◎にせず○止め(確認ゲート)。盤間渡り
-    # (複数盤番号)は従来どおりコネクタ(◎)。
-    box_door = set()
-    for g, nums in panel_nums.items():
-        if len(nums) == 1:
-            box_door.add(g)
-    # 扉⇔箱の渡りコネクタを使うかは製番仕様=確認ゲート(door_box_connector)で決める
-    # (茂泉様確定2026-12: 推測せず最初に人へ聞く)。
-    #   True  = 使う     → 箱扉渡り号線をコネクタとして出す(◎。'#'フォールバック分のみ○)
-    #   False = 使わない → 直結仕様=コネクタにしない(箱扉渡り号線を出力から除外)
-    #   None  = 未確認   → 従来どおり○止め(要確認)=回帰ゼロ
-    if door_box_connector is False:
-        for g in box_door:
-            cross.pop(g, None)
-    elif door_box_connector is True:
-        pass                              # ◎可(conf_capへ入れない)
-    else:
-        conf_cap |= box_door              # 未確認=○止め(従来挙動)
+                conf_cap.add(g)               # 盤桁未確定→○止め
     out = _finalize_cross(dict(cross), wires, bases, skel_paths, seq_paths,
                           conf_cap=conf_cap)
-    out['box_door'] = sorted(box_door)   # 箱扉渡り(確認ゲート対象)の号線
+
+    # --- (2) 扉箱渡り(同一"盤番号"・箱N↔扉N): 生号線で検出、扉機器が片端にある電線のみ ---
+    bd_cross = collections.defaultdict(set)
+    for w in wires_raw:
+        g = w.get('gousen')
+        if not g or g in COLORS:
+            continue
+        mp = _esym(w.get('from') or {})
+        mq = _esym(w.get('to') or {})
+        if mp.upper().startswith('TB') or mq.upper().startswith('TB'):
+            continue
+        if not (_DOOR_DEV_RE.match(mp) or _DOOR_DEV_RE.match(mq)):
+            continue                        # 扉機器を含まない=扉箱渡りでない(過剰除外)
+        pp = panel_of.get(mp)
+        pq = panel_of.get(mq)
+        if pp and pq and str(pp) != str(pq) and _pnum(pp) == _pnum(pq):
+            bd_cross[g].update([str(pp), str(pq)])   # 同一盤番号・箱↔扉
+    box_door = sorted(bd_cross)
+    # 扉⇔箱の渡りコネクタを使うかは製番仕様=確認ゲート(door_box_connector)で決める
+    #   True=使う→◎コネクタ出力 / False=直結→出さない / None=未確認→○止め(従来=回帰ゼロ)
+    if door_box_connector is not False:
+        _c = '◎' if door_box_connector is True else '○'
+        for g in box_door:
+            fs = sorted(bd_cross[g], key=_face_key)
+            out['control'].append((g, fs[0], fs[-1]))
+            out['conf'][g] = _c
+        out['control'].sort()
+    out['box_door'] = box_door   # 箱扉渡り(確認ゲート対象)の号線
     return out
 
 
