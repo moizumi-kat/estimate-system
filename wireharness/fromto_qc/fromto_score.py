@@ -750,6 +750,11 @@ _FXX_TRANSPARENT = os.environ.get('FXX_TRANSPARENT', '1') not in ('0', '')
 # TB畳み命中は保持(res非空なら透過しない)=純加点。本番ハーネス出力は不変。既定OFF(TBは全製番に在る
 # =回帰は全製番A/Bで実測してから既定ONを判断)。TB_RELAY_TRANSPARENT=1 で有効。
 _TB_RELAY_TRANS = os.environ.get('TB_RELAY_TRANSPARENT', '0') not in ('0', '')
+# 手本の裸ロケーター文字(例 'C')を『そのシート(=盤)の盤番号』で実機器へ解決する(茂泉様確定2026-12-21)。
+# 手本のハーネス表は1枚=1盤で盤番号が自明なため文字は裸(盤跨ぎでは多義)。グローバルな文字確定
+# (letter_map)でなく、各シートの盤番号(fi)の割付(letmap[文字][盤])を最優先に使う。DCT製番は手本が
+# 盤接頭付き(1-C)で裸文字に当たらないため不変=回帰ゼロ。LOCATOR_RENAME思想(実機器名で扱う)の照合側。
+_SHEET_LETTER = os.environ.get('SHEET_LETTER', '1') not in ('0', '')
 # 役割別集合母線(SC/RC/LT/BZ)の統合は harness_sheet.build_sheet 側で号線統合として実施
 # (本番produce出力にも反映・茂泉様確定2026-12-20)。採点は統合後のmembersで1ネット照合する。
 
@@ -1235,9 +1240,11 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
         return k
     dev_panel = _dev_panel_map(seiban_dir)
     letmap = _letter_panel_map(seiban_dir, dev_panel)
+    _letmap_is_assign = False                 # letmapがDCT由来(_letter_panel_map)か位置採番(_letter_assign_map)か
     if not letmap:
         # DCT(機器相番号)が無い製番は内部配置図D001の位置ベース採番で素letterを解決する。
         letmap = _letter_assign_map(seiban_dir)
+        _letmap_is_assign = True              # DCT無し=裸文字のシート盤番号解決を許可(DCT有りは従来確定を維持)
     basemap = _letter_base_map(seiban_dir)   # 基明記locator('1I'等)の曖昧なし解決用(推測ゼロ)
 
     from . import fromto_coverage as _fc
@@ -1546,6 +1553,12 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
 
         def resolve(sym, comp, hint_circ=None):
             s = sym.upper()
+            # 手本の裸文字は『そのシート(=盤 fi)の割付』を最優先で実機器へ(茂泉様確定2026-12-21)。
+            # 手本1枚=1盤で盤番号が自明なため、グローバル確定(letter_map)より盤固有(letmap[文字][fi])が正。
+            # DCT無し製番(位置採番)のみ適用=DCT有りは手本の採番(DCT)で確定済み・従来維持(回帰ゼロ)。
+            if (_SHEET_LETTER and _letmap_is_assign and re.fullmatch(r'[A-Z]', s)
+                    and s in letmap and fi in letmap[s]):
+                return letmap[s][fi]
             if re.fullmatch(r'[A-Z]', s) and s in letter_map:
                 return letter_map[s]
             return resolve_one(sym, comp, hint_circ)
