@@ -68,8 +68,28 @@ def _tb_cabinet(tbname):
     return m.group(1) if m else None
 
 
+def _sym_of(d):
+    """INSERT属性 → build_sheet と同じ機器sym。操作SW(DEVICE='3')は入/切へ正規化する
+    (CMNTJ='入'/'切' を優先、無ければ DEVICE2 ON→入 / OFF→切)。build_sheet(_SWITCH_DEV='3'・
+    CMNTJ/ON/OFFで入/切命名)と一致させ、扉の押ボタン(入/切)が外形図の扉面区画・扉訂正
+    (_DOOR_TYPE_RE)に乗り、採点側の '入<回路>'/'切<回路>' 参照と帰属が噛み合うようにする
+    (茂泉様確定2026-12-21: panel_assignで入/切/計器をD001から扉へ帰属)。他機器は DEVICE+DEVICE1。"""
+    dev = (d.get('DEVICE') or '').strip()
+    no = str(d.get('DEVICE1') or '').strip()
+    if dev == '3' and no:
+        cm = (d.get('CMNTJ1') or d.get('CMNTJ') or '').strip()
+        if cm in ('入', '切'):
+            return cm + no
+        d2 = (d.get('DEVICE2') or '').strip().upper()
+        if d2 == 'ON':
+            return '入' + no
+        if d2 == 'OFF':
+            return '切' + no
+    return dev + no
+
+
 def _layout_devices(path):
-    """配置図1枚の INSERT → {sym(DEVICE+DEVICE1): (x,y)}。最初の出現を採る。"""
+    """配置図1枚の INSERT → {sym: (x,y)}。最初の出現を採る。sym は _sym_of(操作SWは入/切)。"""
     out = {}
     try:
         doc = ezdxf.readfile(path)
@@ -82,12 +102,11 @@ def _layout_devices(path):
         dev = d.get('DEVICE', '')
         if not dev:
             continue
-        no = str(d.get('DEVICE1', ''))
         try:
             pos = (ins.dxf.insert.x, ins.dxf.insert.y)
         except Exception:
             continue
-        out.setdefault(dev + no, pos)
+        out.setdefault(_sym_of(d), pos)
     return out
 
 
@@ -331,7 +350,7 @@ def device_panel(seiban_dir):
                 dev = d.get('DEVICE', '')
                 if not dev:
                     continue
-                sym = _nsym(dev, str(d.get('DEVICE1', '')))
+                sym = _sym_of(d)
                 try:
                     x, y = ins.dxf.insert.x, ins.dxf.insert.y
                 except Exception:
@@ -374,7 +393,7 @@ def device_panel(seiban_dir):
             if cab and (valid is None or cab in valid):
                 tbpos.append((x, y, cab))
             else:
-                devpos.append((_nsym(dev, no), x, y))
+                devpos.append((_sym_of(d), x, y))
         if not tbpos:
             continue
         for sym, x, y in devpos:
