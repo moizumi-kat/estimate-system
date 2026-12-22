@@ -965,13 +965,6 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
             _dpanel = {}
     _RF_P = (_nsym('R-F(P)', {}), '')
     _LF_R = (_nsym('L-F(R)', {}), '')
-    _g2tb = {}
-    if _TANSHI_BUS:
-        try:
-            from . import tanshi_parse as _tp
-            _g2tb = _tp.gousen_to_tb(seiban_dir)
-        except Exception:
-            _g2tb = {}
     nets = []
     node2net = collections.defaultdict(set)
     dev2nets = collections.defaultdict(set)      # 機器sym → 出現ネット(端子によらず)。空欄端子の表示灯/押ボタン照合用。
@@ -995,6 +988,11 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
                     ns.add(('TB', c))
                 for dai in dais:
                     ns.add(('TBS:' + dai, ''))        # 設計台番号候補(MCCB基準＋面内最寄り)
+                # 端子台表(設計A6)で号線に付いたTB台(build_sheet _apply_tanshi_tbが付番)も候補に。
+                # 手本のTB-N端点も node_cands で ('TBS:<台>') に畳むため集合ハブTB-63/64等が一致。
+                _mm = re.match(r'TB-?(.+)$', s)
+                if _mm and not _mm.group(1).startswith('仮'):
+                    ns.add(('TBS:' + _mm.group(1), ''))
             else:
                 ns.add((s, _fold_term(s, t)))
         if _SCORE_WATARI and _dpanel and len(ns) >= 2:
@@ -1034,13 +1032,6 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
             if _watari:
                 ns.add(_RF_P)
                 ns.add(_LF_R)
-        if _g2tb:
-            # 端子台表(設計)でこの号線がTB台に載るなら、設計確定のTB台ノードを付与。
-            # 手本のTB-N端点も node_cands で ('TBS:<台>') に畳むため、集合ハブ(TB-63/64等)への
-            # 機器接続が一致する。TB主体の号線(台番号そのもの)でなく機器号線のみ対象=過剰併合しない。
-            _dai = _g2tb.get(str(row.get('gousen', '')).upper())
-            if _dai:
-                ns.add(('TBS:' + _dai, ''))
         if ns:
             idx = len(nets)
             nets.append(ns)

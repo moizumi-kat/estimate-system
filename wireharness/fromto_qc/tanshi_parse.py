@@ -113,20 +113,18 @@ _CACHE = {}
 
 
 def _find_pdf(seiban_dir):
-    """製番フォルダ(例 .../5-12043_018)→ 端子台表PDFパス。数字キーで対応付け。"""
-    base = _os.path.basename(str(seiban_dir).rstrip('/'))
-    key = re.sub(r'\D', '', base)                      # 5-12043_018 -> 512043018
-    for p in _glob.glob(_os.path.join(_TANSHI_DIR, '*.pdf')):
+    """製番フォルダ(例 .../5-12043_018)や製番名(例 '5-12043')→ 端子台表PDFパス。
+    数字キー完全一致→無ければ『PDF数字が製番キーで始まる』一意候補(枝番018 vs 18を吸収)。"""
+    base = _os.path.basename(str(seiban_dir).rstrip('/')).split('_')[0]
+    key = re.sub(r'\D', '', base)
+    if not key:
+        return None
+    pdfs = _glob.glob(_os.path.join(_TANSHI_DIR, '*.pdf'))
+    for p in pdfs:
         if re.sub(r'\D', '', _os.path.basename(p)) == key:
             return p
-    # 枝番の桁数差(018 vs 18)を吸収: 先頭製番部分一致
-    for p in _glob.glob(_os.path.join(_TANSHI_DIR, '*.pdf')):
-        pk = re.sub(r'\D', '', _os.path.basename(p))
-        if pk and (pk.lstrip('0') in key or key.lstrip('0') in pk):
-            # 製番本体(最初の数ブロック)が一致するもの
-            if re.sub(r'\D', '', base.split('_')[0].split('-')[0]) == pk[:len(re.sub(r'\D','',base.split('_')[0].split('-')[0]))]:
-                return p
-    return None
+    cand = [p for p in pdfs if re.sub(r'\D', '', _os.path.basename(p)).startswith(key)]
+    return cand[0] if len(cand) == 1 else None
 
 
 def gousen_to_tb(seiban_dir):

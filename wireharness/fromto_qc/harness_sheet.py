@@ -178,6 +178,56 @@ def _opt_bracket(device, term):
     return t
 
 
+_TANSHI_TB = _os_bc.environ.get('TANSHI_BUS', '0') not in ('0', '')
+
+
+def _apply_tanshi_tb(out, seiban):
+    """端子台表(設計A6)の『号線→TB台番号』で、各号線行に設計確定のTB台を付与する。
+    TB-63/64 等の集合ハブ(扉信号F<</盤渡りL-F/監視の収束点・DXF非実在)は図面に無く、
+    トレースだと TB:仮番号 or TB欠落になる。端子台表の設計値で (a)既存の仮/空番号TBを設計台番号へ
+    採番 (b)TBメンバーが無い号線には TB台メンバー＋結線を追加。採点(build_sheet基)と本番produce出力の
+    両方に反映=実ハーネスが手本に近づく(◎誤答ゼロ=設計由来)。端子台表が無い/号線が載らない行は不変。"""
+    if _os_bc.environ.get('TANSHI_BUS', '0') in ('0', ''):   # 呼出時にenv参照(reload不要)
+        return out
+    try:
+        from . import tanshi_parse as _tp
+        g2tb = _tp.gousen_to_tb(seiban)
+    except Exception:
+        g2tb = {}
+    if not g2tb:
+        return out
+    for row in out:
+        dai = g2tb.get(str(row.get('gousen', '')).upper())
+        if not dai:
+            continue
+        mems = row.get('members', [])
+        tbm = [m for m in mems if norm(m.get('device', '')).upper() == 'TB']
+        if tbm:
+            for m in tbm:                      # 既存TB: 仮/空番号→設計台番号
+                no = str(m.get('no', ''))
+                if (not no) or no.startswith('仮'):
+                    m['no'] = dai
+        else:                                  # TB欠落号線: TB台メンバー＋結線を追加
+            anchor = None
+            for m in mems:
+                if not norm(m.get('device', '')).upper().startswith(('TB', 'BOX')):
+                    anchor = m
+                    break
+            if anchor is None:
+                continue
+            tbmem = {'place': '', 'device': 'TB', 'no': dai, 'terminal': '',
+                     'x': anchor.get('x', 0), 'y': anchor.get('y', 0), 'unfilled_tb': False}
+            mems.append(tbmem)
+            row['members'] = mems
+            row.setdefault('wires', []).append({
+                'color': (row['wires'][0]['color'] if row.get('wires') else ''),
+                'from': {k: anchor.get(k, '') for k in ('place', 'device', 'no', 'terminal')},
+                'to': {'place': '', 'device': 'TB', 'no': dai, 'terminal': ''},
+                'from_pos': (anchor.get('x', 0), anchor.get('y', 0)),
+                'to_pos': (anchor.get('x', 0), anchor.get('y', 0))})
+    return out
+
+
 def build_sheet(seq_paths, skel_paths=None, seiban='', place_of=None, priority='connection',
                 default_wire=None):
     """ハーネスシートの電線レコードを生成。
@@ -319,6 +369,7 @@ def build_sheet(seq_paths, skel_paths=None, seiban='', place_of=None, priority='
                           'from_pos': (ma['x'], ma['y']), 'to_pos': (mb['x'], mb['y'])})
         out.append({'gousen': g, 'kind': kind, 'size': size,
                     'members': [idx[k] for k in idx], 'wires': wires})
+    out = _apply_tanshi_tb(out, seiban)
     return _merge_role_buses(out)
 
 
