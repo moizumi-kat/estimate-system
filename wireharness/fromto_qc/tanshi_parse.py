@@ -1,0 +1,88 @@
+# -*- coding: utf-8 -*-
+"""端子台表PDF → {TB名: [号線,...]}。茂泉様から設計入手(2026-12-22・A6=設計指示)。
+pdfplumberで文字+座標を取り、ページ回転を座標変換で吸収して、号線(縦書き)を列ごと下→上に復元。
+TB名ラベル(横書き)の帯で号線をTBへ割当。扉⇔箱ファーステンの集合母線(TB-63/64等)の◎生成に使う。"""
+import collections, re
+import pdfplumber
+
+
+def _canon(c, rot):
+    """回転を吸収した正準座標 (cx, ctop) と『号線か(縦書き側か)』を返す。
+    正準では常に: 号線=縦書き(同cxの列を ctop降順=下→上で読む) / ラベル=横書き(同ctopの行)。"""
+    x, t = c['x0'], c['top']
+    up = bool(c.get('upright'))
+    if rot in (90, 270):
+        cx, ct = t, -x
+        is_g = up                       # 回転時は号線がupright
+    else:
+        cx, ct = x, t
+        is_g = (not up)                 # 通常は号線がupright=False(縦書き)
+    return cx, ct, is_g
+
+
+def _split(items, keyf, gap):
+    items = sorted(items, key=keyf)
+    out, cur = [], []
+    for it in items:
+        if cur and keyf(it) - keyf(cur[-1]) > gap:
+            out.append(cur); cur = []
+        cur.append(it)
+    if cur:
+        out.append(cur)
+    return out
+
+
+def parse_pdf(path):
+    tbs = collections.defaultdict(list)
+    pdf = pdfplumber.open(path)
+    for pg in pdf.pages:
+        rot = (pg.rotation or 0) % 360
+        pts = []
+        for c in pg.chars:
+            if not c['text'].strip():
+                continue
+            cx, ct, is_g = _canon(c, rot)
+            pts.append((cx, ct, is_g, c['text']))
+        gous = [p for p in pts if p[2]]
+        labs = [p for p in pts if not p[2]]
+        midx = (min(p[0] for p in pts) + max(p[0] for p in pts)) / 2 if pts else 0
+        # 号線: 列(cx)ごと→ ct>gap分割→ ct降順(下→上)で連結。位置=(cx, 列の最大ct=上端)
+        cols = []
+        for col in _split(gous, lambda p: round(p[0]), 3):
+            for g in _split(col, lambda p: p[1], 10):
+                s = ''.join(p[3] for p in sorted(g, key=lambda p: -p[1]))
+                if s.strip():
+                    cols.append((g[0][0], max(p[1] for p in g), s.strip()))
+        # ラベル: 行(ct)ごと→ cx昇順で連結し 'TB-<1~2桁/中継/Lug>' 抽出。位置=(行頭cx, ct)
+        labels = []
+        for row in _split(labs, lambda p: round(p[1]), 3):
+            row = sorted(row, key=lambda p: p[0])
+            line = ''.join(p[3] for p in row)
+            for m in re.finditer(r'TB-?(中継\d+|Lug\d+|\d{1,2})', line):
+                labels.append((row[0][0], row[0][1], 'TB-' + m.group(1)))
+        labels = sorted(set(labels), key=lambda L: (0 if L[0] < midx else 1, L[1]))
+        halves = {0: [L for L in labels if L[0] < midx], 1: [L for L in labels if L[0] >= midx]}
+        # 割当: 号線を 同半分 かつ ラベルct<=号線上端ct<次ラベルct のTBへ
+        for (cx, ctop, s) in cols:
+            half = 0 if cx < midx else 1
+            hs = halves[half]
+            owner = None
+            for j, (lx, lct, nm) in enumerate(hs):
+                nextct = hs[j + 1][1] if j + 1 < len(hs) else 10**9
+                if lct - 8 <= ctop < nextct - 2:
+                    owner = nm
+            if owner:
+                tbs[owner].append((cx, ctop, s))
+    out = {}
+    for k, v in tbs.items():
+        vv = [s for (_, _, s) in sorted(v) if re.search(r'[0-9A-Za-z]', s) and 'Revision' not in s]
+        if vv:
+            out[k] = vv
+    return out
+
+
+if __name__ == '__main__':
+    import sys
+    r = parse_pdf(sys.argv[1])
+    for k, v in sorted(r.items(), key=lambda kv: (len(kv[0]), kv[0])):
+        print('%-9s(%2d): %s' % (k, len(v), ' '.join(v)))
