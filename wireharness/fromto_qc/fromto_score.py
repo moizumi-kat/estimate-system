@@ -742,6 +742,12 @@ _LAST_GAPS = []
 # 既定ON(茂泉様確定2026-12-18)。F<<を持つ製番は現状5-12043のみ=他製番は _fxx_map が空=
 # ep_netsのF<<分岐に到達しない=不変=回帰ゼロ(構造的)。FXX_TRANSPARENT=0 で明示OFF(A/B用)。
 _FXX_TRANSPARENT = os.environ.get('FXX_TRANSPARENT', '1') not in ('0', '')
+# 【2026-12-22 茂泉様・端子台表(A6=設計指示)連携】端子台表PDFから『号線→TB台番号』を得て、
+# 生成ネット(号線)に設計確定のTB台ノード('TBS:<台>')を付与する。手本のTB-N端点も node_cands で
+# ('TBS:<台>') に畳むため、集合ハブ(TB-63/64等=扉信号/盤渡り/監視の収束点・DXF非実在)への
+# 機器接続が設計データから◎で一致する(手本を見ずに端子台表から確定)。端子台表の無い製番・
+# 号線が載らない行は不変=回帰ゼロ。TANSHI_BUS=1 で有効(既定OFF・全16A/Bで回帰ゼロ実証後に判断)。
+_TANSHI_BUS = os.environ.get('TANSHI_BUS', '0') not in ('0', '')
 
 # 【2026-12 TB中継/集約端子台 透過】TB63/64/13/23/中継3 等=配置図(内部配置図)のみに在る操作回路の
 # 中継/集約端子台。手本は『機器 ↔ TBn』と中継名で記すが、本番はトレースで繋げない(操作回路図に
@@ -959,6 +965,13 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
             _dpanel = {}
     _RF_P = (_nsym('R-F(P)', {}), '')
     _LF_R = (_nsym('L-F(R)', {}), '')
+    _g2tb = {}
+    if _TANSHI_BUS:
+        try:
+            from . import tanshi_parse as _tp
+            _g2tb = _tp.gousen_to_tb(seiban_dir)
+        except Exception:
+            _g2tb = {}
     nets = []
     node2net = collections.defaultdict(set)
     dev2nets = collections.defaultdict(set)      # 機器sym → 出現ネット(端子によらず)。空欄端子の表示灯/押ボタン照合用。
@@ -1021,6 +1034,13 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
             if _watari:
                 ns.add(_RF_P)
                 ns.add(_LF_R)
+        if _g2tb:
+            # 端子台表(設計)でこの号線がTB台に載るなら、設計確定のTB台ノードを付与。
+            # 手本のTB-N端点も node_cands で ('TBS:<台>') に畳むため、集合ハブ(TB-63/64等)への
+            # 機器接続が一致する。TB主体の号線(台番号そのもの)でなく機器号線のみ対象=過剰併合しない。
+            _dai = _g2tb.get(str(row.get('gousen', '')).upper())
+            if _dai:
+                ns.add(('TBS:' + _dai, ''))
         if ns:
             idx = len(nets)
             nets.append(ns)

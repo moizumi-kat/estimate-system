@@ -102,3 +102,49 @@ if __name__ == '__main__':
     r = parse_pdf(sys.argv[1])
     for k, v in sorted(r.items(), key=lambda kv: (len(kv[0]), kv[0])):
         print('%-9s(%2d): %s' % (k, len(v), ' '.join(v)))
+
+
+# --- 製番→端子台表 のローダ(キャッシュ付) -------------------------------------
+import os as _os
+import glob as _glob
+
+_TANSHI_DIR = _os.environ.get('TANSHI_DIR', '/home/user/harness_stage/tanshi_hyo')
+_CACHE = {}
+
+
+def _find_pdf(seiban_dir):
+    """製番フォルダ(例 .../5-12043_018)→ 端子台表PDFパス。数字キーで対応付け。"""
+    base = _os.path.basename(str(seiban_dir).rstrip('/'))
+    key = re.sub(r'\D', '', base)                      # 5-12043_018 -> 512043018
+    for p in _glob.glob(_os.path.join(_TANSHI_DIR, '*.pdf')):
+        if re.sub(r'\D', '', _os.path.basename(p)) == key:
+            return p
+    # 枝番の桁数差(018 vs 18)を吸収: 先頭製番部分一致
+    for p in _glob.glob(_os.path.join(_TANSHI_DIR, '*.pdf')):
+        pk = re.sub(r'\D', '', _os.path.basename(p))
+        if pk and (pk.lstrip('0') in key or key.lstrip('0') in pk):
+            # 製番本体(最初の数ブロック)が一致するもの
+            if re.sub(r'\D', '', base.split('_')[0].split('-')[0]) == pk[:len(re.sub(r'\D','',base.split('_')[0].split('-')[0]))]:
+                return p
+    return None
+
+
+def gousen_to_tb(seiban_dir):
+    """{号線(大文字): TB台番号文字列}。端子台表が無ければ空。キャッシュ。"""
+    key = str(seiban_dir)
+    if key in _CACHE:
+        return _CACHE[key]
+    out = {}
+    pdf = _find_pdf(seiban_dir)
+    if pdf:
+        try:
+            tb = parse_pdf(pdf)
+            for name, gos in tb.items():
+                m = re.match(r'TB-(.+)', name)
+                dai = m.group(1) if m else name
+                for g in gos:
+                    out.setdefault(g.upper(), dai)      # 先勝ち(最初のTB)
+        except Exception:
+            out = {}
+    _CACHE[key] = out
+    return out
