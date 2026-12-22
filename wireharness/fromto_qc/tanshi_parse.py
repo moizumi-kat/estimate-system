@@ -53,13 +53,29 @@ def parse_pdf(path):
                 s = ''.join(p[3] for p in sorted(g, key=lambda p: -p[1]))
                 if s.strip():
                     cols.append((g[0][0], max(p[1] for p in g), s.strip()))
-        # ラベル: 行(ct)ごと→ cx昇順で連結し 'TB-<1~2桁/中継/Lug>' 抽出。位置=(行頭cx, ct)
+        # ラベル: 'T''B' の隣接対を見つけ、直後(同ct・右)の文字を x-ギャップ停止で読んで番号化。
+        # 行連結だと左右半分のTBと製番"18"が混ざる→文字隣接で各TBを正しく分離(位置も正確)。
         labels = []
-        for row in _split(labs, lambda p: round(p[1]), 3):
+        byrow = _split(labs, lambda p: round(p[1]), 3)
+        for row in byrow:
             row = sorted(row, key=lambda p: p[0])
-            line = ''.join(p[3] for p in row)
-            for m in re.finditer(r'TB-?(中継\d+|Lug\d+|\d{1,2})', line):
-                labels.append((row[0][0], row[0][1], 'TB-' + m.group(1)))
+            for i in range(len(row) - 1):
+                if row[i][3] == 'T' and row[i + 1][3] == 'B' and (row[i + 1][0] - row[i][0]) < 8:
+                    bx = row[i + 1][0]
+                    tok, started, prevx = '', False, None
+                    for p in row[i + 2:]:
+                        t = p[3]
+                        if t in ('-', ' '):
+                            continue
+                        if prevx is not None and p[0] - prevx > 9:
+                            break                      # x-ギャップ=次トークン(mm/項目/製番)
+                        if t.isdigit() or t in '中継Lug':
+                            tok += t; started = True; prevx = p[0]
+                        elif started:
+                            break
+                    m = re.match(r'(中継\d+|Lug\d+|\d{1,2})', tok)
+                    if m:
+                        labels.append((row[i][0], row[i][1], 'TB-' + m.group(1)))
         labels = sorted(set(labels), key=lambda L: (0 if L[0] < midx else 1, L[1]))
         halves = {0: [L for L in labels if L[0] < midx], 1: [L for L in labels if L[0] >= midx]}
         # 割当: 号線を 同半分 かつ ラベルct<=号線上端ct<次ラベルct のTBへ
