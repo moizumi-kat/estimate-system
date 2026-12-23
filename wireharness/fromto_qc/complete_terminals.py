@@ -249,6 +249,9 @@ _TRACE_COMPLETE = True   # トレース前に完成化(リレーコイル等の�
 # PUSH_COMPLETE=0 で無効(A/B用)。既定ON(茂泉様確定2026-12: HW1B-M120B等の押しボタン登録を効かせる)。
 _PUSH_COMPLETE = (os.environ.get('PUSH_COMPLETE', '1') != '0')
 _PUSH_PARTS = {'PBS', 'PB'}     # 押しボタン(操作器)
+# 押ボタンの a/b接点を DEVICE2(ON/OFF) で設計確定ピンへ割付(ON=13/14=入・OFF=11/12=切)。
+# 在庫がNC未登録でも切(OFF)を生成できる。PBS_DEV2=0 で従来(在庫ペア順)に戻す(A/B用)。既定ON。
+_PBS_DEV2 = (os.environ.get('PBS_DEV2', '1') != '0')
 # 接触器(MC)の接点ブロック端子補完。型式データシートで接点番号が確定する接触器(例 三菱S-T10=
 # コイルA1-A2+11-12(NC)+23-24/33-34/43-44(NO)。terminal_cache登録 is_contactor+contact_pairs)に
 # 限り、_LS_A--T(NO)/_LS_B--T(NC)の空欄端子を補完する。NO接点は機能互換(同機器の別NO=OK/ハーネス
@@ -286,19 +289,30 @@ def complete_pushbuttons(doc, inv=None):
         insts.sort(key=lambda i: (-round(float(i.dxf.insert.y)), round(float(i.dxf.insert.x))))
         pi = 0
         for ins in insts:
-            if pi >= len(pairs):
-                break
             t1 = next((x for x in ins.attribs if x.dxf.tag == 'TERMINAL1'), None)
             t2 = next((x for x in ins.attribs if x.dxf.tag == 'TERMINAL2'), None)
             if t1 is None or t2 is None:
                 continue
             if t1.dxf.text.strip() or t2.dxf.text.strip():
                 continue                      # 既記入=不変(回帰ゼロ)
-            p = pairs[pi]
+            # 【2026-12-22 茂泉様: 押ボタンa/b接点解決】DEVICE2(ON/OFF)で設計確定の入/切ピンを割付。
+            # ON=a接点(NO)=13/14=入 / OFF=b接点(NC)=11/12=切(_onoff_switchの規約と一致・図面102で実在確認)。
+            # 在庫(手本学習)が'3'のNCを欠くため全接点が入になる問題を、設計ラベルから◎で解消。
+            # DEVICE2が無い/不明の押ボタンは従来の在庫ペア割付にフォールバック(回帰ゼロ)。
+            _a2 = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            _d2 = _a2.get('DEVICE2', '').strip().upper()
+            if _PBS_DEV2 and _d2 in ('ON', '入'):
+                p = ('13', '14')
+            elif _PBS_DEV2 and _d2 in ('OFF', '切'):
+                p = ('11', '12')
+            elif pi < len(pairs):
+                p = pairs[pi]
+                pi += 1
+            else:
+                continue
             t1.dxf.text = p[0]
             t2.dxf.text = p[1]
             written.append({'sym': sym, 'terminal': '%s/%s' % (p[0], p[1])})
-            pi += 1
     return {'written': written}
 
 
