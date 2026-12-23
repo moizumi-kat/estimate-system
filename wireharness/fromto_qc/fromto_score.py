@@ -359,6 +359,19 @@ def score_root(root):
 # ---- 機能ベース採点(同種接点は等価とみなす) ----
 from . import contact_pins as _cp
 
+# 接触器本体(52・52Xでない)。52Xは補助リレー=_AXRで既にdevice-level畳み済。本体52は主極(1-6)+
+# コイル(A1/A2)+aux接点が混在するため_AXR除外が正しい。だがaux接点だけは「同一52の別NO接点=OK/
+# NC同士=OK/NO↔NC不可」(互換規約)で機能等価。aux-NO同士・aux-NC同士のみ畳む(主極/コイルは実端子
+# 維持)精緻化を _CONTACTOR_AUX_FOLD で行う(採点hit側・母体不変・加点のみ=回帰ゼロ構造保証)。
+_CONT52 = re.compile(r'^52-?\d')
+# 既定OFF: 本fold単体では利得ゼロ(5-12043実測=最も52が多い製番でhit不変)。52aux netgapは
+# ①F<<相手=製造任意収束(到達点)②図面NC≠手本NO=設計/製作差(△・NO↔NC不可)③produce側'?'未解決
+# が主体で、同種別別ピンの機能等価ケースが無いため。'?'は図面が種別のみ(_LS_A/_LS_B)符号化し具体ピンは
+# 空欄=富士SC-N/SW系の型式別接点スキーム(terminal_cache未登録)が要る。それが登録され'?'が種別正の
+# 具体ピンに解決された時、本foldが図面==手本種別のケースを機能等価で一致させる(その時ONにする)。
+# 構造的に加点のみ(dev52_aux* ⊇ 単ノードnet=hit単調非減少=回帰ゼロ)。茂泉様判断待ち(2026-12-23診断)。
+_CONTACTOR_AUX_FOLD = (os.environ.get('CONTACTOR_AUX_FOLD', '0') != '0')
+
 
 def _func_edge(edge):
     """正規化エッジ(frozenset((sym,term)…)) → 機能エッジ。a接点/b接点は NO/NC に畳む。
@@ -968,6 +981,8 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
     nets = []
     node2net = collections.defaultdict(set)
     dev2nets = collections.defaultdict(set)      # 機器sym → 出現ネット(端子によらず)。空欄端子の表示灯/押ボタン照合用。
+    dev52_auxno = collections.defaultdict(set)   # 接触器52sym → aux-NO接点で出現するネット(aux-NO同士の機能等価畳み用)。
+    dev52_auxnc = collections.defaultdict(set)   # 接触器52sym → aux-NC接点で出現するネット(aux-NC同士)。主極/コイル/?は非対象。
     prod_syms = set()
     for row in (sheet or []):
         circs = set()
@@ -1039,7 +1054,14 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
                 node2net[n].add(idx)
             for (s, t) in members:
                 if not s.upper().startswith('TB'):
-                    dev2nets[_nsym(s, {})].add(idx)
+                    _dsym = _nsym(s, {})
+                    dev2nets[_dsym].add(idx)
+                    if _CONT52.match(_dsym):
+                        _k = _cp.function(str(t), _dsym)
+                        if _k == 'NO':
+                            dev52_auxno[_dsym].add(idx)
+                        elif _k == 'NC':
+                            dev52_auxnc[_dsym].add(idx)
 
     if add_main_circuit:
         # 主回路ハーネス線(LUG→遮断器→TB・接地)を生成してネット追加(トレーサが出せない相別配線)。
@@ -1103,7 +1125,7 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
                 if dd:
                     prod_syms.add(dd)
                     dev2nets[dd].add(idx)
-    return nets, node2net, prod_syms, dev2nets
+    return nets, node2net, prod_syms, dev2nets, dev52_auxno, dev52_auxnc
 
 
 _BT_ORDER = ['MCCB', 'ELCB', 'NFB', 'ELB', 'ACB', 'LBS', 'WHM', 'FMM', 'CT', 'PT', 'ZCT',
@@ -1161,7 +1183,7 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     lmap = locator_resolution(seiban_dir)
     _pa = _parts_alias(seiban_dir)         # PARTS(人の呼称)→機器名 1:1別名(手本 '伝送ﾕﾆｯﾄ'↔本番 'CPU' 等)
     _pa.update(_main_breaker_alias(seiban_dir))   # 主幹 ELCB-1↔MCCB-1(同一の漏電付主幹)
-    nets, node2net, prod_syms, dev2nets = _produce_nets(seiban_dir, add_main_circuit=add_main_circuit)
+    nets, node2net, prod_syms, dev2nets, dev52_auxno, dev52_auxnc = _produce_nets(seiban_dir, add_main_circuit=add_main_circuit)
     _pfull = [(cp, dv) for (cp, dv) in _parts_full(seiban_dir) if dv in dev2nets]  # 部分一致別名(略称)用・生成済のみ
 
     # 中継端子台透過(F<<=集合表示灯裏端子/TB=中継・集約端子台)。手本の中継ノードに繋がる機器集合。
@@ -1349,6 +1371,17 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
                         continue
                     _res |= ep_nets(_ms, _mt, '', _depth + 1)
             return _res
+        # 接触器52のaux接点: aux-NO同士/aux-NC同士は機能等価(同一52の別NO接点=OK・互換規約)。
+        # 手本端子をNO/NCに分類し、本番が同一52を同種auxで出すネット集合へ畳む(主極1-6/コイルA1-A2/
+        # 解決不能'?'は非対象=従来どおり)。NO↔NCは別マップ=畳まない(入替=不可)。device-level同様
+        # (ns,ft)ネットの上位集合=hit単調非減少=母体不変=加点のみ=回帰ゼロ。
+        if _CONTACTOR_AUX_FOLD and _CONT52.match(str(ns)):
+            _r52 = _dev_resolve(ns)
+            _k52 = _cp.function(str(term), str(ns))
+            if _k52 == 'NO' and dev52_auxno.get(_r52):
+                return set(dev52_auxno[_r52])
+            if _k52 == 'NC' and dev52_auxnc.get(_r52):
+                return set(dev52_auxnc[_r52])
         ft_ = _fold_term(ns, term)
         # 【茂泉様確定2026-12】手本の端子が空＝製造任意(どの端子でも可)。この時はシステムの端子値
         # ('?'/空/+-/番号)を問わず機器単位で一致とみなす(表示灯/押ボタンに限らず全機器)。手本が空の端点は
