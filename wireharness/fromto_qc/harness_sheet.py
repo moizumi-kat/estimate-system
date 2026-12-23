@@ -187,7 +187,7 @@ def _apply_tanshi_tb(out, seiban):
     トレースだと TB:仮番号 or TB欠落になる。端子台表の設計値で (a)既存の仮/空番号TBを設計台番号へ
     採番 (b)TBメンバーが無い号線には TB台メンバー＋結線を追加。採点(build_sheet基)と本番produce出力の
     両方に反映=実ハーネスが手本に近づく(◎誤答ゼロ=設計由来)。端子台表が無い/号線が載らない行は不変。"""
-    if _os_bc.environ.get('TANSHI_BUS', '0') in ('0', ''):   # 呼出時にenv参照(reload不要)
+    if _os_bc.environ.get('TANSHI_BUS', '1') in ('0', ''):   # 既定ON(茂泉様確定2026-12-22)。TANSHI_BUS=0で無効
         return out
     try:
         from . import tanshi_parse as _tp
