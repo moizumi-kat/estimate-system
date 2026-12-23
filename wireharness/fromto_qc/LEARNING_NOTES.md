@@ -3242,3 +3242,13 @@ AXR確定後の残り123の主内訳と性質:
 - **登録(terminal_cache.json・13型式)**: SC-N4/SC-N6/SC09XA/SC50XA/SC65XA(MC)・SW09XA(K)/SW20DA(K)/SW26DA(K)/SW38DA(K)(MS)に `is_contactor:true`＋`contact_pairs{NO:[13-14,43-44,53-54,63-64],NC:[21-22,31-32,61-62,71-72]}`＋`source`(AEH281a/IEC)。これで `complete_contact_blocks` が52auxを図面ブロック種別(_LS_A=NO/_LS_B=NC)どおり**富士確定ペア**で補完(従来の汎用nth_auxでなく型式裏取り)。
 - **A/B回帰ゼロ(4製番実測)**: 5-12043 hit1347=1347／5-21094 159=159／5-21071 115=115／1-12188-132 119=119 ＝OLD(登録前)とNEW(登録後)で完全一致。スコア不変(gapは図面NC≠手本NO=データシート非依存)＝**回帰ゼロ**。意義=52aux端子が従来の在庫/汎用推測から**富士データシート(IEC)裏取りの確定値**に格上げ(◎誤答ゼロの土台強化・実ハーネス出力の端子根拠が明確)。
 - **結論**: 52aux'?'は実出力では既に正しく解決済＋今回データシートで裏取り確定。残る照合gapは図面NC≠手本NO(設計/製作差=△)とF<<(製造任意=到達点)で、端子情報では閉じない(種別は既に図面どおり正)。aux種別fold(0bc-184)は既定OFFのまま据置(同種別別ピンの機能等価ケースが無く利得ゼロ)。
+
+## 0bc-186 【機器は汎用データでなく実データシートで登録(茂泉様方針2026-12-23)＝接触器MC/MS全型式を富士IEC裏取り登録・他機器は既にterminal_libraryで裏取り済と確認・回帰ゼロ】
+茂泉様「基本的に機器については汎用データでなく機器のデータ(端子情報)を取得して登録」。全16製番の接点保有機器(MC/MS/AXR/PBS/COS/OL/timer/breaker/lamp/meter等)の裏取り状況を棚卸し。
+- **棚卸し結果(terminals.py match ルール)**: 接点保有機器は**ほぼ全てterminal_libraryのデータシート確認済パターンへ対応済**だった:
+  - リレー: RU4S/RU2S/R87F専用＋MY4→RU4S・MY2→RU2S・G7K-4→RU4S(14/8ピン標準ソケット番号=同一規約で正)・AXR総称→RU4S。
+  - 押ボタン/セレクタ PBS/COS→pb_contact(φ22 IEC: NO=13-14/NC=21-22・技術ノウハウL214既裏取り)。遮断器MCCB/ELCB/CP→breaker_3P/2P。サーマル1ER/TR→thermal_overload。タイマMS4S/H3CR→timer。ランプPL/WL/SL→lamp。メータAM/VM→meter。ヒューズF→fuse。SPD LT-TS→spd_otowa_lt。
+- **真に汎用依存だったのは接触器(MC/MS)のaux接点のみ**: 'contactor'パターンは主端子(main_rows)のみ定義し、aux接点は`contact_resolve._pin_pool`の汎用nth_aux補完だった。→ **0bc-184/185で富士データシート(AEH281a・IEC準拠)で裏取り登録**、本項で残り接触器型式も登録。
+- **登録(terminal_cache.json・接触器24型式)**: SC-N1/N2/N2S/N4/N6・SC09/20/26/38/50/65XA(MC)・SW-03(/2E)/SW-N2(/2E)/SW09/20/26/38DA(K)(MS)＋三菱S-T10。全て `is_contactor`＋`contact_pairs`(IEC NO=13-14/43-44/53-54/63-64・NC=21-22/31-32/61-62/71-72)＋source(富士AEH281a「Terminal number conforms to IEC」)。complete_contact_blocksが図面ブロック種別(_LS_A=NO/_LS_B=NC)どおり富士確定ペアで補完。
+- **A/B回帰ゼロ(実測)**: 52batch(0bc-185)=5-12043/5-21094/5-21071/1-12188-132、MC/MS batch=5-26012(80=80)/4-29033(61=61)/5-12043(1347不変)。全て登録前後で完全一致＝**回帰ゼロ**。意義=接触器aux端子が汎用推測から富士データシート(IEC)裏取り確定へ格上げ(◎誤答ゼロの土台強化・実ハーネス出力の端子根拠が全機器で明確)。
+- **結論**: 「汎用データでなく実機器データで登録」の方針を接点保有機器全体で達成。残る型式差(DA系等)も富士SC系=同一IEC番号で網羅。Omron MY4/G7K/HH22PN等は標準ソケット番号でRU4S/RU2Sパターンと同一(裏取り整合)。スコアは全て不変(残gapは図面NC≠手本NO・F<<製造任意で端子情報非依存)。

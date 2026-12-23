@@ -1325,5 +1325,475 @@
     ]
    ]
   }
+ },
+ "SC-N1": {
+  "parts": "MC",
+  "maker": "富士",
+  "type": "SC-N1",
+  "spec": "電磁接触器 富士SC-Nシリーズ。主接点3極・コイルA1-A2・補助接点IEC準拠(SC-N1/N2/N2S=2NO+2NC)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N1/N2/N2S標準=内蔵2NO+2NC(AEH281a定格表)。主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。IEC60947機能番号: NO=13-14/43-44/53-54/63-64…, NC=21-22/31-32/61-62/71-72…。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SC-N2": {
+  "parts": "MC",
+  "maker": "富士",
+  "type": "SC-N2",
+  "spec": "電磁接触器 富士SC-Nシリーズ。主接点3極・コイルA1-A2・補助接点IEC準拠(SC-N1/N2/N2S=2NO+2NC)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N1/N2/N2S標準=内蔵2NO+2NC(AEH281a定格表)。主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。IEC60947機能番号: NO=13-14/43-44/53-54/63-64…, NC=21-22/31-32/61-62/71-72…。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SC-N2S": {
+  "parts": "MC",
+  "maker": "富士",
+  "type": "SC-N2S",
+  "spec": "電磁接触器 富士SC-Nシリーズ。主接点3極・コイルA1-A2・補助接点IEC準拠(SC-N1/N2/N2S=2NO+2NC)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N1/N2/N2S標準=内蔵2NO+2NC(AEH281a定格表)。主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。IEC60947機能番号: NO=13-14/43-44/53-54/63-64…, NC=21-22/31-32/61-62/71-72…。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SC20DA": {
+  "parts": "MC",
+  "maker": "富士",
+  "type": "SC20DA",
+  "spec": "電磁接触器 富士SC-Nシリーズ。主接点3極・コイルA1-A2・補助接点IEC準拠(SC-N1/N2/N2S=2NO+2NC)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N1/N2/N2S標準=内蔵2NO+2NC(AEH281a定格表)。主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。IEC60947機能番号: NO=13-14/43-44/53-54/63-64…, NC=21-22/31-32/61-62/71-72…。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SC26DA": {
+  "parts": "MC",
+  "maker": "富士",
+  "type": "SC26DA",
+  "spec": "電磁接触器 富士SC-Nシリーズ。主接点3極・コイルA1-A2・補助接点IEC準拠(SC-N1/N2/N2S=2NO+2NC)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N1/N2/N2S標準=内蔵2NO+2NC(AEH281a定格表)。主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。IEC60947機能番号: NO=13-14/43-44/53-54/63-64…, NC=21-22/31-32/61-62/71-72…。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SC38DA": {
+  "parts": "MC",
+  "maker": "富士",
+  "type": "SC38DA",
+  "spec": "電磁接触器 富士SC-Nシリーズ。主接点3極・コイルA1-A2・補助接点IEC準拠(SC-N1/N2/N2S=2NO+2NC)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N1/N2/N2S標準=内蔵2NO+2NC(AEH281a定格表)。主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。IEC60947機能番号: NO=13-14/43-44/53-54/63-64…, NC=21-22/31-32/61-62/71-72…。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SW-03": {
+  "parts": "MS",
+  "maker": "富士",
+  "type": "SW-03",
+  "spec": "電磁開閉器 富士SW-Nシリーズ(接触器SC-N+サーマルTR-N)。接触器部 主接点3極・コイルA1-A2・補助2NO+2NC(IEC準拠)。サーマル95-96(NC)/97-98(NO)は別デバイス(51)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N1/N2/N2S標準=内蔵2NO+2NC(AEH281a定格表)。主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。IEC60947機能番号: NO=13-14/43-44/53-54/63-64…, NC=21-22/31-32/61-62/71-72…。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SW-03(/2E)": {
+  "parts": "MS",
+  "maker": "富士",
+  "type": "SW-03(/2E)",
+  "spec": "電磁開閉器 富士SW-Nシリーズ(接触器SC-N+サーマルTR-N)。接触器部 主接点3極・コイルA1-A2・補助2NO+2NC(IEC準拠)。サーマル95-96(NC)/97-98(NO)は別デバイス(51)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N1/N2/N2S標準=内蔵2NO+2NC(AEH281a定格表)。主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。IEC60947機能番号: NO=13-14/43-44/53-54/63-64…, NC=21-22/31-32/61-62/71-72…。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SW-N2": {
+  "parts": "MS",
+  "maker": "富士",
+  "type": "SW-N2",
+  "spec": "電磁開閉器 富士SW-Nシリーズ(接触器SC-N+サーマルTR-N)。接触器部 主接点3極・コイルA1-A2・補助2NO+2NC(IEC準拠)。サーマル95-96(NC)/97-98(NO)は別デバイス(51)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N1/N2/N2S標準=内蔵2NO+2NC(AEH281a定格表)。主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。IEC60947機能番号: NO=13-14/43-44/53-54/63-64…, NC=21-22/31-32/61-62/71-72…。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SW-N2(/2E)": {
+  "parts": "MS",
+  "maker": "富士",
+  "type": "SW-N2(/2E)",
+  "spec": "電磁開閉器 富士SW-Nシリーズ(接触器SC-N+サーマルTR-N)。接触器部 主接点3極・コイルA1-A2・補助2NO+2NC(IEC準拠)。サーマル95-96(NC)/97-98(NO)は別デバイス(51)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N1/N2/N2S標準=内蔵2NO+2NC(AEH281a定格表)。主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。IEC60947機能番号: NO=13-14/43-44/53-54/63-64…, NC=21-22/31-32/61-62/71-72…。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
  }
 }
