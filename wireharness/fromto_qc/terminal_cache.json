@@ -714,5 +714,616 @@
     ]
    }
   ]
+ },
+ "SC-N4": {
+  "parts": "MC",
+  "maker": "富士",
+  "type": "SC-N4",
+  "spec": "電磁接触器 富士SC-Nシリーズ。主接点3極(1/L1-2/T1,3/L2-4/T2,5/L3-6/T3)・コイルA1-A2・補助接点IEC準拠(2NO+2NC標準/増設SZ-A)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(Magnetic Contactors and Starters SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N2〜N6=内蔵補助2NO+2NC標準(要望時4NO+4NC)・増設SZ-A系。IEC60947機能番号: NO(a)=13-14/43-44/53-54/63-64…, NC(b)=21-22/31-32/61-62/71-72…, 主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。本番の52aux端子は contact_inventory(手本④学習の実番号 NO13-14/43-44/53-54・NC21-22)と一致済=データシートで追認。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SC-N6": {
+  "parts": "MC",
+  "maker": "富士",
+  "type": "SC-N6",
+  "spec": "電磁接触器 富士SC-Nシリーズ。主接点3極(1/L1-2/T1,3/L2-4/T2,5/L3-6/T3)・コイルA1-A2・補助接点IEC準拠(2NO+2NC標準/増設SZ-A)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(Magnetic Contactors and Starters SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N2〜N6=内蔵補助2NO+2NC標準(要望時4NO+4NC)・増設SZ-A系。IEC60947機能番号: NO(a)=13-14/43-44/53-54/63-64…, NC(b)=21-22/31-32/61-62/71-72…, 主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。本番の52aux端子は contact_inventory(手本④学習の実番号 NO13-14/43-44/53-54・NC21-22)と一致済=データシートで追認。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SC09XA": {
+  "parts": "MC",
+  "maker": "富士",
+  "type": "SC09XA",
+  "spec": "電磁接触器 富士SC-Nシリーズ。主接点3極(1/L1-2/T1,3/L2-4/T2,5/L3-6/T3)・コイルA1-A2・補助接点IEC準拠(2NO+2NC標準/増設SZ-A)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(Magnetic Contactors and Starters SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N2〜N6=内蔵補助2NO+2NC標準(要望時4NO+4NC)・増設SZ-A系。IEC60947機能番号: NO(a)=13-14/43-44/53-54/63-64…, NC(b)=21-22/31-32/61-62/71-72…, 主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。本番の52aux端子は contact_inventory(手本④学習の実番号 NO13-14/43-44/53-54・NC21-22)と一致済=データシートで追認。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SC50XA": {
+  "parts": "MC",
+  "maker": "富士",
+  "type": "SC50XA",
+  "spec": "電磁接触器 富士SC-Nシリーズ。主接点3極(1/L1-2/T1,3/L2-4/T2,5/L3-6/T3)・コイルA1-A2・補助接点IEC準拠(2NO+2NC標準/増設SZ-A)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(Magnetic Contactors and Starters SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N2〜N6=内蔵補助2NO+2NC標準(要望時4NO+4NC)・増設SZ-A系。IEC60947機能番号: NO(a)=13-14/43-44/53-54/63-64…, NC(b)=21-22/31-32/61-62/71-72…, 主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。本番の52aux端子は contact_inventory(手本④学習の実番号 NO13-14/43-44/53-54・NC21-22)と一致済=データシートで追認。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SC65XA": {
+  "parts": "MC",
+  "maker": "富士",
+  "type": "SC65XA",
+  "spec": "電磁接触器 富士SC-Nシリーズ。主接点3極(1/L1-2/T1,3/L2-4/T2,5/L3-6/T3)・コイルA1-A2・補助接点IEC準拠(2NO+2NC標準/増設SZ-A)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(Magnetic Contactors and Starters SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N2〜N6=内蔵補助2NO+2NC標準(要望時4NO+4NC)・増設SZ-A系。IEC60947機能番号: NO(a)=13-14/43-44/53-54/63-64…, NC(b)=21-22/31-32/61-62/71-72…, 主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。本番の52aux端子は contact_inventory(手本④学習の実番号 NO13-14/43-44/53-54・NC21-22)と一致済=データシートで追認。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SW09XA": {
+  "parts": "MS",
+  "maker": "富士",
+  "type": "SW09XA",
+  "spec": "電磁開閉器 富士SW-Nシリーズ(接触器SC-N+サーマルTR-N)。接触器部の主接点3極・コイルA1-A2・補助2NO+2NC(IEC準拠)。サーマル接点95-96(NC)/97-98(NO)は別デバイス(51)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(Magnetic Contactors and Starters SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N2〜N6=内蔵補助2NO+2NC標準(要望時4NO+4NC)・増設SZ-A系。IEC60947機能番号: NO(a)=13-14/43-44/53-54/63-64…, NC(b)=21-22/31-32/61-62/71-72…, 主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。本番の52aux端子は contact_inventory(手本④学習の実番号 NO13-14/43-44/53-54・NC21-22)と一致済=データシートで追認。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SW09XA(K)": {
+  "parts": "MS",
+  "maker": "富士",
+  "type": "SW09XA(K)",
+  "spec": "電磁開閉器 富士SW-Nシリーズ(接触器SC-N+サーマルTR-N)。接触器部の主接点3極・コイルA1-A2・補助2NO+2NC(IEC準拠)。サーマル接点95-96(NC)/97-98(NO)は別デバイス(51)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(Magnetic Contactors and Starters SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N2〜N6=内蔵補助2NO+2NC標準(要望時4NO+4NC)・増設SZ-A系。IEC60947機能番号: NO(a)=13-14/43-44/53-54/63-64…, NC(b)=21-22/31-32/61-62/71-72…, 主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。本番の52aux端子は contact_inventory(手本④学習の実番号 NO13-14/43-44/53-54・NC21-22)と一致済=データシートで追認。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SW20DA": {
+  "parts": "MS",
+  "maker": "富士",
+  "type": "SW20DA",
+  "spec": "電磁開閉器 富士SW-Nシリーズ(接触器SC-N+サーマルTR-N)。接触器部の主接点3極・コイルA1-A2・補助2NO+2NC(IEC準拠)。サーマル接点95-96(NC)/97-98(NO)は別デバイス(51)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(Magnetic Contactors and Starters SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N2〜N6=内蔵補助2NO+2NC標準(要望時4NO+4NC)・増設SZ-A系。IEC60947機能番号: NO(a)=13-14/43-44/53-54/63-64…, NC(b)=21-22/31-32/61-62/71-72…, 主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。本番の52aux端子は contact_inventory(手本④学習の実番号 NO13-14/43-44/53-54・NC21-22)と一致済=データシートで追認。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SW20DA(K)": {
+  "parts": "MS",
+  "maker": "富士",
+  "type": "SW20DA(K)",
+  "spec": "電磁開閉器 富士SW-Nシリーズ(接触器SC-N+サーマルTR-N)。接触器部の主接点3極・コイルA1-A2・補助2NO+2NC(IEC準拠)。サーマル接点95-96(NC)/97-98(NO)は別デバイス(51)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(Magnetic Contactors and Starters SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N2〜N6=内蔵補助2NO+2NC標準(要望時4NO+4NC)・増設SZ-A系。IEC60947機能番号: NO(a)=13-14/43-44/53-54/63-64…, NC(b)=21-22/31-32/61-62/71-72…, 主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。本番の52aux端子は contact_inventory(手本④学習の実番号 NO13-14/43-44/53-54・NC21-22)と一致済=データシートで追認。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SW26DA": {
+  "parts": "MS",
+  "maker": "富士",
+  "type": "SW26DA",
+  "spec": "電磁開閉器 富士SW-Nシリーズ(接触器SC-N+サーマルTR-N)。接触器部の主接点3極・コイルA1-A2・補助2NO+2NC(IEC準拠)。サーマル接点95-96(NC)/97-98(NO)は別デバイス(51)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(Magnetic Contactors and Starters SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N2〜N6=内蔵補助2NO+2NC標準(要望時4NO+4NC)・増設SZ-A系。IEC60947機能番号: NO(a)=13-14/43-44/53-54/63-64…, NC(b)=21-22/31-32/61-62/71-72…, 主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。本番の52aux端子は contact_inventory(手本④学習の実番号 NO13-14/43-44/53-54・NC21-22)と一致済=データシートで追認。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SW26DA(K)": {
+  "parts": "MS",
+  "maker": "富士",
+  "type": "SW26DA(K)",
+  "spec": "電磁開閉器 富士SW-Nシリーズ(接触器SC-N+サーマルTR-N)。接触器部の主接点3極・コイルA1-A2・補助2NO+2NC(IEC準拠)。サーマル接点95-96(NC)/97-98(NO)は別デバイス(51)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(Magnetic Contactors and Starters SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N2〜N6=内蔵補助2NO+2NC標準(要望時4NO+4NC)・増設SZ-A系。IEC60947機能番号: NO(a)=13-14/43-44/53-54/63-64…, NC(b)=21-22/31-32/61-62/71-72…, 主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。本番の52aux端子は contact_inventory(手本④学習の実番号 NO13-14/43-44/53-54・NC21-22)と一致済=データシートで追認。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SW38DA": {
+  "parts": "MS",
+  "maker": "富士",
+  "type": "SW38DA",
+  "spec": "電磁開閉器 富士SW-Nシリーズ(接触器SC-N+サーマルTR-N)。接触器部の主接点3極・コイルA1-A2・補助2NO+2NC(IEC準拠)。サーマル接点95-96(NC)/97-98(NO)は別デバイス(51)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(Magnetic Contactors and Starters SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N2〜N6=内蔵補助2NO+2NC標準(要望時4NO+4NC)・増設SZ-A系。IEC60947機能番号: NO(a)=13-14/43-44/53-54/63-64…, NC(b)=21-22/31-32/61-62/71-72…, 主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。本番の52aux端子は contact_inventory(手本④学習の実番号 NO13-14/43-44/53-54・NC21-22)と一致済=データシートで追認。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
+ },
+ "SW38DA(K)": {
+  "parts": "MS",
+  "maker": "富士",
+  "type": "SW38DA(K)",
+  "spec": "電磁開閉器 富士SW-Nシリーズ(接触器SC-N+サーマルTR-N)。接触器部の主接点3極・コイルA1-A2・補助2NO+2NC(IEC準拠)。サーマル接点95-96(NC)/97-98(NO)は別デバイス(51)",
+  "confidence": "high",
+  "source": "富士電機 AEH281a Technical Information(Magnetic Contactors and Starters SC/SWシリーズ)で裏取り: 「Terminal number conforms to IEC」明記。SC-N2〜N6=内蔵補助2NO+2NC標準(要望時4NO+4NC)・増設SZ-A系。IEC60947機能番号: NO(a)=13-14/43-44/53-54/63-64…, NC(b)=21-22/31-32/61-62/71-72…, 主接点1/L1-2/T1・3/L2-4/T2・5/L3-6/T3, コイルA1-A2。本番の52aux端子は contact_inventory(手本④学習の実番号 NO13-14/43-44/53-54・NC21-22)と一致済=データシートで追認。",
+  "is_contactor": true,
+  "contact_pairs": {
+   "NO": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "53",
+     "54"
+    ],
+    [
+     "63",
+     "64"
+    ]
+   ],
+   "NC": [
+    [
+     "21",
+     "22"
+    ],
+    [
+     "31",
+     "32"
+    ],
+    [
+     "61",
+     "62"
+    ],
+    [
+     "71",
+     "72"
+    ]
+   ]
+  }
  }
 }
