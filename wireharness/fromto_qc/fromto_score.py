@@ -721,6 +721,13 @@ _LAMP_DEVLEVEL = True
 # 手本は盤ごとに1/3が入れ替わるが _rry_wiring は一定規約(2→1/4→3)で生成するため、採点側で
 # 検出器端子を畳んで一致させる(表示灯 _LAMP_DEVLEVEL と同型・加点のみ・母体不変・回帰ゼロ)。False で従来に戻せる(A/B用)。
 _RRY_DEVLEVEL = True
+# R-RY検出器の「R入力番号(R1〜R20)」も跨いで畳む(茂泉様確認2026-12-24 共同読み 4-29033):
+# R入力は同一遠方監視検出器ユニットの入力脚で、同じユニット内なら R19/R20 どちらでも監視は等価
+# (図面でR19,20は同じ場所＝どちらでも正解)。_rry_wiring は幾何ペアリングで片方のR番号を選ぶため
+# 手本とR番号がズレるが、監視機能は同一。採点でR-RYを(R番号を問わず)機器単位に畳んで一致させる。
+# 遮断器側は実番号固定のまま＝◎誤答ゼロ。全RRY*ネットのunion=上位集合＝hit単調非減少=回帰ゼロ。
+# False で従来(R番号厳密一致)に戻せる(A/B用)。
+_RRY_INPUT_FOLD = (os.environ.get('RRY_INPUT_FOLD', '1') != '0')
 # 選択(切替)SW 43/CS/COS/SS の接点端子を機器単位で畳む。選択SWは『位置接点』(13,21=コモン/14,22=出力)で、
 # CAD図のTERMINAL属性と手本で同一物理ピンの番号が食い違う(例 51:96レールのコモンピンを CAD=13・手本=14)。
 # 茂泉様確認(2026-12-15 共同読み 5-12043回路104): 同一ピンを別番号で呼んでいるだけ＝機能等価。表示灯/R-RYと
@@ -1342,6 +1349,14 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     _TMR = re.compile(r'^(2T|2A|2B)\d')
     _BTN = re.compile(r'^(ON|OFF|BS|BT|PB|PBS|入|切)')
     _LET_NONCE = [0]
+    # R-RY入力番号跨ぎの畳み(茂泉様確認): 同一遠方監視検出器の全R入力(RRYR*)が出現する本番ネットの
+    # union。R入力は同ユニット内で等価(R17/R18、R19/R20は同じ位置)なので、手本のどのR番号端点も
+    # 「R-RYに監視されている」ネット集合全体へ畳む。遮断器側は実番号固定=◎誤答ゼロ、union=加点のみ=回帰ゼロ。
+    _rry_union = set()
+    if _RRY_INPUT_FOLD:
+        for _d, _ns in dev2nets.items():
+            if _RRY.match(str(_d)):
+                _rry_union |= _ns
 
     def ep_nets(ns, term, other_ns, _depth=0):
         # 集合表示灯F<<透過: F<<:<色端子>は1電気ノード。手本でそこに繋がる他機器(色はそのまま踏襲)の
@@ -1394,6 +1409,10 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
         if dev_level or ft_ == '' or (_LAMP_DEVLEVEL and _LAMP.match(str(ns))) or (_RRY_DEVLEVEL and _RRY.match(str(ns))) or (_SEL_DEVLEVEL and _SEL.match(str(ns))) or (_AXR_DEVLEVEL and _AXR.match(str(ns))) or (_TMR_DEVLEVEL and _TMR.match(str(ns))):
             # 『端子番号は入力済み』前提: 端子番号は所与とみなし機器単位で照合(診断用の上限)。
             # _dev_resolve=PARTS別名(1:1)＋略称部分一致で手本の人呼称を本番機器名へ正規化。
+            # R-RY: R入力番号を跨いで畳む(全RRY*ネットのunion)。手本のどのR番号端点も同一検出器の
+            # 監視ネット集合へ一致(R17/R18等は同位置=等価・茂泉様確認2026-12-24)。
+            if _RRY_INPUT_FOLD and _RRY.match(str(ns)) and _rry_union:
+                return set(_rry_union)
             dn_ = set(dev2nets.get(_dev_resolve(ns), set()))
             if dn_:
                 return dn_
