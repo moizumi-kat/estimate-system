@@ -1409,7 +1409,9 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
             return cands
         return {(ns, _fold_term(ns, term))}
 
-    _LAMP = re.compile(r'^(GL|RL|OL|WL|YL|PL|SL|BL)\d')
+    # 表示灯(色コード GL/RL/OL/WL/YL/PL/SL/BL)。末尾は数字(OL1)に加え、回路名付き(OL-EL1→OLEL1,
+    # OL-AL1→OLAL1,OL-SPD1→OLSPD1=富士DR22F4M表示灯)も表示灯=リード+/-/?は製造任意=機器単位で畳む。
+    _LAMP = re.compile(r'^(GL|RL|OL|WL|YL|PL|SL|BL)(\d|[A-Z])')
     # 遠方監視電圧検出器(R-RY)。canon後は 'RRYR<n>'。端子1/3は2相電圧の検出脚で対称＝機能等価
     # (どちらの脚にどの相でも検出動作は同一)。手本は盤により1/3が入れ替わる(_rry_wiring は 2→1/4→3
     # の一定規約で生成)ため、検出器端子を機器単位に畳んで一致させる(表示灯 _LAMP と同型・加点のみ・
