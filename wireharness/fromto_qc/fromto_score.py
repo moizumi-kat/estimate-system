@@ -364,6 +364,74 @@ from . import contact_pins as _cp
 # NC同士=OK/NO↔NC不可」(互換規約)で機能等価。aux-NO同士・aux-NC同士のみ畳む(主極/コイルは実端子
 # 維持)精緻化を _CONTACTOR_AUX_FOLD で行う(採点hit側・母体不変・加点のみ=回帰ゼロ構造保証)。
 _CONT52 = re.compile(r'^52-?\d')
+# 伝送ユニット(Panasonic多重伝送フル2線式リモコン)の端子を「役割」で畳む(茂泉様方針2026-12-25:
+# 型式から端子を把握し、電源か伝送かを理解して配線を追う)。手本と図面で端子名が食い違う
+# (手本:電源/N1信号/EEU:4 ↔ 図面:電源1/電源2/信号/EEU:5,7)が、号線L1/L2/22でのバス接続は一致。
+# 端子を役割(電源=P/伝送信号=S/伝送線=C)に正規化し、電源は電源・信号は信号どうしで一致させる
+# (電源と信号は別役割=分離維持=バス跨ぎの誤一致なし=◎誤答ゼロ)。union=加点のみ=回帰ゼロ。
+_TU_DEV = re.compile(r'^(CPU|EEU|YTM|T/?U|R-?TR|伝送|ﾀｲﾏ|タイマ|状態表示|表示用)')
+_TU_ROLE_FOLD = (os.environ.get('TU_ROLE_FOLD', '0') != '0')
+def _tu_role(term):
+    """伝送ユニット端子名 → 役割。電源(P)/伝送信号(S)/伝送線(C)。他(負荷/1次2次/接点入力等)はNone(畳まない)。"""
+    t = str(term)
+    if re.match(r'^(電源|AC\d|AC24V)', t):
+        return 'P'
+    if ('信号' in t) or t in ('シロ', 'ｼﾛ'):
+        return 'S'
+    if t.startswith('伝送'):
+        return 'C'
+    return None
+# terminal_cache の役割名 → 畳み役割(P電源/S伝送信号/C伝送線)。2次(R-TR)は伝送電源バスへ給電=P。
+_TU_CACHE_ROLE = {'aux_power': 'P', 'secondary': 'P', 'comms_signal': 'S', 'comms': 'C'}
+def _build_tu_role_of(seiban_dir):
+    """伝送ユニットの (機器sym, 端子) → 畳み役割(P/S/C) を返す関数を構築する。
+    terminal_cache(is_tu_unit)の登録端子を役割へ、機器の型式(DXF DEVICE→TYPE)経由で引く。
+    手本の数値端子(EEU:4/2=電源, R-TR:1/2=2次=電源)も役割判定できる。未登録端子は名前パターン(_tu_role)。"""
+    try:
+        from . import terminal_fetch as _tf
+        cache = _tf.load_cache()
+    except Exception:
+        cache = {}
+    # 型式 → {端子名(正規化): 役割}
+    type_roles = {}
+    for typ, ent in cache.items():
+        if not isinstance(ent, dict) or not ent.get('is_tu_unit'):
+            continue
+        m = {}
+        for term in ent.get('terminals', []):
+            r = _TU_CACHE_ROLE.get(term.get('role'))
+            if not r:
+                continue
+            for nm in term.get('names', []):
+                m[str(nm).strip()] = r
+        if m:
+            type_roles[typ.upper()] = m
+    # 機器sym → 型式(DXF)
+    dev_type = {}
+    try:
+        from . import complete_terminals as _ct
+        paths = (_seq_paths(seiban_dir) + _skel_paths(seiban_dir) +
+                 glob.glob(os.path.join(seiban_dir, '図面データ_*G0*.dxf')) +
+                 glob.glob(os.path.join(seiban_dir, '図面データ_*G0*.DXF')))
+        dtm = _ct._collect_dev_types(sorted(set(paths)))
+        for (dev, d1), (parts, typ) in dtm.items():
+            if not typ:
+                continue
+            for k in (f'{dev}-{d1}' if d1 else dev, dev):
+                dev_type.setdefault(_nsym(k, {}), typ)
+    except Exception:
+        pass
+
+    def _role_of(dev, term):
+        typ = dev_type.get(_nsym(str(dev), {})) or dev_type.get(str(dev))
+        if typ:
+            tr = type_roles.get(typ.upper())
+            if tr:
+                r = tr.get(str(term).strip())
+                if r:
+                    return r
+        return _tu_role(term)   # 未登録/未知端子は名前パターン
+    return _role_of
 # 既定OFF: 本fold単体では利得ゼロ(5-12043実測=最も52が多い製番でhit不変)。52aux netgapは
 # ①F<<相手=製造任意収束(到達点)②図面NC≠手本NO=設計/製作差(△・NO↔NC不可)③produce側'?'未解決
 # が主体で、同種別別ピンの機能等価ケースが無いため。'?'は図面が種別のみ(_LS_A/_LS_B)符号化し具体ピンは
@@ -931,7 +999,7 @@ def _tb_dai(seiban_dir, members):
     return out
 
 
-def _produce_nets(seiban_dir, add_main_circuit=False):
+def _produce_nets(seiban_dir, add_main_circuit=False, tu_role_of=None):
     """本番生成器のネット(号線)を正規化ノード集合のリストで返す。
     戻り (nets, node2net, prod_syms)。TB→(TB,回路)・接点→NO/NC。配線図が無い等で不可なら空。
     採点は本番の『生成した結線』を測るので、不備ゲート(produce)でなく生成の核 `harness_sheet.build_sheet`
@@ -990,6 +1058,7 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
     dev2nets = collections.defaultdict(set)      # 機器sym → 出現ネット(端子によらず)。空欄端子の表示灯/押ボタン照合用。
     dev52_auxno = collections.defaultdict(set)   # 接触器52sym → aux-NO接点で出現するネット(aux-NO同士の機能等価畳み用)。
     dev52_auxnc = collections.defaultdict(set)   # 接触器52sym → aux-NC接点で出現するネット(aux-NC同士)。主極/コイル/?は非対象。
+    tu_role_nets = collections.defaultdict(set)  # (伝送ユニットsym, 役割P/S/C) → 出現ネット(電源/伝送信号を役割で畳む)。
     prod_syms = set()
     for row in (sheet or []):
         circs = set()
@@ -1069,6 +1138,10 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
                             dev52_auxno[_dsym].add(idx)
                         elif _k == 'NC':
                             dev52_auxnc[_dsym].add(idx)
+                    if _TU_ROLE_FOLD and _TU_DEV.match(_dsym):
+                        _tr = (tu_role_of(_dsym, t) if tu_role_of else _tu_role(t))
+                        if _tr:
+                            tu_role_nets[(_dsym, _tr)].add(idx)
 
     if add_main_circuit:
         # 主回路ハーネス線(LUG→遮断器→TB・接地)を生成してネット追加(トレーサが出せない相別配線)。
@@ -1132,7 +1205,7 @@ def _produce_nets(seiban_dir, add_main_circuit=False):
                 if dd:
                     prod_syms.add(dd)
                     dev2nets[dd].add(idx)
-    return nets, node2net, prod_syms, dev2nets, dev52_auxno, dev52_auxnc
+    return nets, node2net, prod_syms, dev2nets, dev52_auxno, dev52_auxnc, tu_role_nets
 
 
 _BT_ORDER = ['MCCB', 'ELCB', 'NFB', 'ELB', 'ACB', 'LBS', 'WHM', 'FMM', 'CT', 'PT', 'ZCT',
@@ -1190,7 +1263,12 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     lmap = locator_resolution(seiban_dir)
     _pa = _parts_alias(seiban_dir)         # PARTS(人の呼称)→機器名 1:1別名(手本 '伝送ﾕﾆｯﾄ'↔本番 'CPU' 等)
     _pa.update(_main_breaker_alias(seiban_dir))   # 主幹 ELCB-1↔MCCB-1(同一の漏電付主幹)
-    nets, node2net, prod_syms, dev2nets, dev52_auxno, dev52_auxnc = _produce_nets(seiban_dir, add_main_circuit=add_main_circuit)
+    # 伝送ユニットの端子→役割マップ(茂泉様方針2026-12-25: 型式から端子を把握し電源/伝送を理解)。
+    # terminal_cache(is_tu_unit)の登録端子を役割(P電源/S伝送信号/C伝送線)へ、機器の型式(DXF)経由で引く。
+    # これで手本の数値端子(EEU:4/2=電源, R-TR:1/2=2次=電源)も役割判定でき、名前違いを役割で畳める。
+    _TU_ROLE_OF = _build_tu_role_of(seiban_dir) if _TU_ROLE_FOLD else (lambda d, t: _tu_role(t))
+    nets, node2net, prod_syms, dev2nets, dev52_auxno, dev52_auxnc, tu_role_nets = _produce_nets(
+        seiban_dir, add_main_circuit=add_main_circuit, tu_role_of=_TU_ROLE_OF)
     _pfull = [(cp, dv) for (cp, dv) in _parts_full(seiban_dir) if dv in dev2nets]  # 部分一致別名(略称)用・生成済のみ
 
     # 中継端子台透過(F<<=集合表示灯裏端子/TB=中継・集約端子台)。手本の中継ノードに繋がる機器集合。
@@ -1397,6 +1475,15 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
                 return set(dev52_auxno[_r52])
             if _k52 == 'NC' and dev52_auxnc.get(_r52):
                 return set(dev52_auxnc[_r52])
+        # 伝送ユニット(CPU/EEU/YTM/T-U/R-TR): 端子を役割(電源P/伝送信号S/伝送線C)で畳む。手本と図面で
+        # 端子名が食い違っても(電源↔電源1/2, N1信号↔信号, EEU:4↔5等)、同じ役割どうしで一致させる。
+        # 電源と信号は別役割=分離維持(バス跨ぎ誤一致なし=◎誤答ゼロ)。負荷/1次2次/接点入力等はNone=従来。
+        _tu_extra = set()
+        if _TU_ROLE_FOLD and _TU_DEV.match(str(ns)):
+            _rtu = _TU_ROLE_OF(ns, term)
+            if _rtu:
+                _tu_extra = set(tu_role_nets.get((_dev_resolve(ns), _rtu), set())) | \
+                            set(tu_role_nets.get((_nsym(ns, {}), _rtu), set()))
         ft_ = _fold_term(ns, term)
         # 【茂泉様確定2026-12】手本の端子が空＝製造任意(どの端子でも可)。この時はシステムの端子値
         # ('?'/空/+-/番号)を問わず機器単位で一致とみなす(表示灯/押ボタンに限らず全機器)。手本が空の端点は
@@ -1452,6 +1539,7 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
             if len(parts) > 1 and all(p and re.search(r'[A-Z]', p) for p in parts):
                 for p in parts:
                     out |= node2net.get((ns, p), set())
+        out |= _tu_extra   # 伝送ユニット役割畳み(加点のみ=superset=回帰ゼロ)
         return out
     # 名前除き採点用: 各ネットに居る機器の型集合(同型が同ネットに居れば改名で結線が成立しうる)。
     _net_types = []
