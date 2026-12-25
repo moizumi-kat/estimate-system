@@ -604,6 +604,94 @@ def _transmit_unit_earth(draw_paths):
             for nm in sorted(names)]
 
 
+def _transmit_bus_wiring(draw_paths):
+    """多重伝送システム(Panasonic フル2線式リモコン: CPU伝送ﾕﾆｯﾄ+EEU+R-TR(+状態表示T/U))の
+    電源・信号バス結線を生成する。茂泉様と図面で共同読み・確定(2026-12-25・手本4-29033で裏取り)。
+    手本トポロジ(FromToデータ_4-29033):
+      一次(号線 黒/白): MCCB○n:4→各R-TR-k:2 / MCCB○n:2→各R-TR-k:1
+        (n=R-TR直下の○(X_RY_NO 回路番号)=電源回路。R-TR1次は変圧器1次=無極性、手本表記に合わせる)
+      二次(号線 22T/22N): R-TR-{先頭}:2→CPU:電源・EEU:4 / R-TR-{先頭}:1→CPU:電源・EEU:2
+      信号(号線 L1/L2): CPU/EEU/状態表示T/U の N1信号どうし・N2信号どうしを鎖で同一ネット化
+    発火条件(他盤と排他=回帰ゼロ): CPU(伝送ﾕﾆｯﾄ)+EEU+R-TR が揃う盤のみ(=多重伝送CPUシステム)。
+      リモコン照明分電盤(CPU/EEU無し=_rtr_primaryの領分)・非伝送製番は非発火。
+    全辺 confidence='要確認'(○)=◎誤答ゼロ。追加辺はネット和集合のみ=recall単調非減少=構造的に回帰ゼロ。"""
+    has_cpu = has_eeu = False
+    hyouji = False               # 状態表示用T/U(WRT4622)の有無
+    typ_of = collections.defaultdict(set)     # 回路no(○除去) -> {'MCCB','ELCB'}
+    per_sheet = []               # [(rtr_pos[(k,x,y)], circs[(no,x,y)])]
+    rtr_nums = set()             # R-TR の DEVICE1(数字)集合
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        rtr_pos = []; circs = []
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            dev = a.get('DEVICE', ''); dv1 = str(a.get('DEVICE1', '')).strip()
+            x, y = float(ins.dxf.insert.x), float(ins.dxf.insert.y)
+            if dev.upper() == 'CPU':
+                has_cpu = True
+            if dev == 'EEU':
+                has_eeu = True
+            if '状態表示' in dev or '表示用T/U' in dev:
+                hyouji = True
+            if dev == 'R-TR':
+                rtr_pos.append((dv1, x, y))
+                if re.fullmatch(r'\d+', dv1):
+                    rtr_nums.add(dv1)
+            if dev in ('MCCB', 'ELCB') and a.get('SPEC1'):
+                key = re.sub(r'[○◎\s]', '', dv1)
+                if re.fullmatch(r'\d+', key):
+                    typ_of[key].add(dev)
+            if ins.dxf.name == 'X_RY_NO' and re.fullmatch(r'\d+', a.get('NO', '')):
+                circs.append((a['NO'], x, y))
+        per_sheet.append((rtr_pos, circs))
+    # ゲート: 多重伝送CPUシステム(CPU伝送ﾕﾆｯﾄ+EEU+R-TR)のみ
+    if not (has_cpu and has_eeu and rtr_nums):
+        return []
+    wires = []
+
+    def add(fr, to):
+        wires.append({'from': fr, 'to': to, 'circuit': '', 'phase': '', 'confidence': '要確認'})
+
+    # 電源回路 n: R-TR 直下の ○(X_RY_NO) を同一シートで対応(_rtr_primary と同規約)。かつ MCCB が在る回路のみ。
+    pwr_circ = None
+    for rtr_pos, circs in per_sheet:
+        for (k, rx, ry) in rtr_pos:
+            below = [no for (no, cx, cy) in circs
+                     if 10.0 <= (ry - cy) <= 70.0 and abs(cx - rx) <= 600.0]
+            for no in below:
+                if 'MCCB' in typ_of.get(no, set()):
+                    pwr_circ = no; break
+            if pwr_circ:
+                break
+        if pwr_circ:
+            break
+
+    rk = sorted(rtr_nums, key=lambda s: int(s))     # R-TR 番号(昇順)
+    rsym = (lambda k: f'R-TR-{k}')
+    # 一次(黒/白): MCCB○n:4→各R-TR-k:2 / :2→各R-TR-k:1
+    if pwr_circ:
+        for k in rk:
+            add(f'MCCB-{pwr_circ}:4', f'{rsym(k)}:2')
+            add(f'MCCB-{pwr_circ}:2', f'{rsym(k)}:1')
+    # 二次(22T/22N): 先頭R-TRの2次→CPU電源・EEU
+    if rk:
+        k0 = rk[0]
+        add(f'{rsym(k0)}:2', 'CPU:電源'); add(f'{rsym(k0)}:2', 'EEU:4')
+        add(f'{rsym(k0)}:1', 'CPU:電源'); add(f'{rsym(k0)}:1', 'EEU:2')
+    # 信号(L1/L2): 存在する伝送機器の N1信号どうし・N2信号どうしを鎖で同一ネット化
+    sig_devs = ['CPU', 'EEU'] + (['状態表示用T/U'] if hyouji else [])
+    for sig in ('N1信号', 'N2信号'):
+        chain = [f'{d}:{sig}' for d in sig_devs]
+        for a_, b_ in zip(chain, chain[1:]):
+            add(a_, b_)
+    return wires
+
+
 def _fan_earth(draw_paths):
     """換気扇(DEVICE=FAN)の接地 FAN-<n>:E → BOX(盤の接地箱) を生成する。
     換気扇は接地端子(E)を持ち、盤の筐体接地箱へ落ちる(標準・手本裏取り: 5-29026 FAN-1:E→BOX /
@@ -2701,6 +2789,7 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_mcdt_earth(draw_paths))
     # 伝送ﾕﾆｯﾄ(CPU)の接地→BOX。伝送ﾕﾆｯﾄを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_transmit_unit_earth(draw_paths))
+    wires.extend(_transmit_bus_wiring(draw_paths))
     # 一括警報母線(集合故障)の86X接点並列バス。母線(横並び86X≥5)のある盤のみ発火=回帰ゼロ。
     wires.extend(_collective_fault_bus(draw_paths))
     # 一括警報TB方式(専用警報端子台)の盤: 指定回路のAL遮断器アラームを1集合警報ネットへ束ねる。
