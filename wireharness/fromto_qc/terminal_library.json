@@ -1,65 +1,859 @@
 {
-  "_comment": "型式→端子番号・位置・サイズ・高さ 辞書。印字されない規約端子(MCCB/リレー等)を型式から補完する。名前=From-To、位置(coords: 機器原点からのdx,dy[mm])+高さ(z: 取付板からの端子高さ[mm])=測長(3次元)、ねじ径(stud)=端末加工(圧着端子選定)。ブロックにTEMPLATE端子点があれば実位置優先、無ければcoords公称値。z/coords/studはカタログ値で精緻化。出典: IDEC RUシリーズ, 富士SCシリーズ(IEC 60947 標準端子). 新部品はpatterns/matchに追記して拡張。",
-  "patterns": {
-    "breaker_3P": {"desc": "MCCB/ELCB 3極 主端子", "rows": [["1", "3", "5"], ["2", "4", "6"]],
-      "stud": "M6", "z": 85, "coords": {"1": [-25, 57], "3": [0, 57], "5": [25, 57], "2": [-25, -57], "4": [0, -57], "6": [25, -57]}},
-    "breaker_2P": {"desc": "MCCB/ELCB 2極 主端子", "rows": [["1", "3"], ["2", "4"]],
-      "stud": "M4", "z": 75, "coords": {"1": [-12.5, 40], "3": [12.5, 40], "2": [-12.5, -42], "4": [12.5, -42]}},
-    "breaker_2P_N": {"desc": "MCCB/ELCB 2P+N", "rows": [["1", "3", "N"], ["2", "4", "N"]], "stud": "M4", "z": 75},
-    "breaker_zcv": {"desc": "漏電警報付MCCB/ELCB(三菱 NF/NV-ZCV 系)。主端子(1-6・余剰極は無害)＋漏電警報接点 EALc(共通)/EALa(a接点NO)/EALb(b接点NC)。警報接点は別シンボル(CMNTJ='漏電警報')でTYPE欄が空のことが多いが、主機TYPE 'NF*-ZCV' で解決する。端子名は手本4-21088(MCCB:EALc/EALa)で裏取り。", "pins": ["1", "3", "5", "2", "4", "6", "N", "EALc", "EALa", "EALb"], "main": ["1", "3", "5", "2", "4", "6"], "alarm": ["EALc", "EALa", "EALb"], "stud": "M4", "z": 75},
-    "fuse": {"desc": "ヒューズ", "rows": [["1"], ["2"]], "stud": "M4", "z": 60, "coords": {"1": [0, 5], "2": [0, -5]}},
-    "relay_RU4S": {"desc": "アイデック RU4S 4PDT 14pinソケット。各極 pin N=NC, N+4=NO, N+8=COM の標準IDEC配列(pins配列順と一致)＝COM9-12/NO5-8/NC1-4/coil13-14。手本(86X=RU4S: a接点が101D=10/101G=6, KA=12/KB=8)と電気的整合(NO接点=COM+NO)の双方で裏取り。旧desc『COM1-4』はpins配列とも手本とも矛盾のため訂正。オムロンMY4/G7K-4も同一規約(リレータイマーPDF p16 Vision裏取り2026-12-07=MY4Z接点構成図がRU4Sと同一)のため本パターンを共用(旧relay_my4は誤りで廃止)。", "pins": ["1", "5", "9", "2", "6", "10", "3", "7", "11", "4", "8", "12", "13", "14"], "coil": ["13", "14"], "com": ["9", "10", "11", "12"], "no": ["5", "6", "7", "8"], "nc": ["1", "2", "3", "4"], "stud": "socket", "z": 55},
-    "relay_RU2S": {"desc": "アイデック RU2S(2PDT)。各極 N=NC/N+4=NO/N+8=COM＝COM9-12/NO5-8/NC1-4(RU4Sと同一規約)。リレータイマーPDF p36(Vision裏取り2026-12-07)の接点構成図で可動接点=下段9-12=COMを確認。旧値COM1,4/NC9,12は反転誤り(RU4Sと同じ)。実図面(30X等)が14pin番号で2極超を使うため4極ぶん用意(余剰極は未使用接点数ぶんのみ割付＝無害)", "pins": ["1", "5", "9", "2", "6", "10", "3", "7", "11", "4", "8", "12", "13", "14"], "coil": ["13", "14"], "com": ["9", "10", "11", "12"], "no": ["5", "6", "7", "8"], "nc": ["1", "2", "3", "4"], "stud": "socket", "z": 50},
-    "relay_R87F": {"desc": "オムロン MYタイプ相当 14pin。COM9-12/NO5-8/NC1-4(リレータイマーPDF p16 オムロンMY2/MY4Z接点構成図=Vision裏取り2026-12-07で確認＝IDEC RUと同一規約)。旧値COM1-4/NC9-12は反転誤り", "pins": ["1", "5", "9", "2", "6", "10", "3", "7", "11", "4", "8", "12", "13", "14"], "coil": ["13", "14"], "com": ["9", "10", "11", "12"], "no": ["5", "6", "7", "8"], "nc": ["1", "2", "3", "4"], "stud": "socket", "z": 55},
-    "thermal_overload": {"desc": "熱動過負荷継電器(富士TR系/熱動51)。主端子(ヒータ)1-6 ＋ トリップ接点 NC95-96/NO97-98(IEC標準・ネット裏取り+手本5-12043で確認)", "pins": ["1", "3", "5", "2", "4", "6", "95", "96", "97", "98"], "main": ["1", "3", "5", "2", "4", "6"], "nc": ["95", "96"], "no": ["97", "98"], "stud": "socket", "z": 55},
-    "timer_H3CR_8pin": {"desc": "OMRON H3CR-A8 8ピンタイマ(電源2-7 / 接点 極1:COM8-NO6-NC5, 極2:COM1-NO3-NC4). データシートCSM_H3CR-A/l084で確認", "pins": ["1", "3", "4", "5", "6", "8", "2", "7"], "coil": ["2", "7"], "com": ["8", "1"], "no": ["6", "3"], "nc": ["5", "4"], "stud": "socket", "z": 55},
-    "timer_H3CR_11pin": {"desc": "OMRON H3CR-A 11ピンタイマ(電源2-10 / 制御 ゲート5・スタート6・リセット7 / 接点 極1:COM1-NO3-NC4, 極2:COM11-NO9-NC8). データシートl084で確認", "pins": ["1", "3", "4", "9", "8", "11", "2", "10", "5", "6", "7"], "coil": ["2", "10"], "com": ["1", "11"], "no": ["3", "9"], "nc": ["4", "8"], "stud": "socket", "z": 55},
-    "timer_MS4S_8pin": {"desc": "共立継器/富士 MS4S系 8ピンタイマ(MS4SA/SC/SF/SR/SY等, オン/オフデレー・リピート・スターデルタ). 電源2-7 / 極1:COM1-NO3-NC4, 極2:COM8-NO6-NC5. 現場資料『富士電機・オムロン・IDEC・共立継器_リレータイマー.pdf』の端子配置図＋手本(5-12043 2-401=2,5,6,7,8)で確認", "pins": ["1", "3", "4", "5", "6", "8", "2", "7"], "coil": ["2", "7"], "com": ["1", "8"], "no": ["3", "6"], "nc": ["4", "5"], "stud": "socket", "z": 55},
-    "contactor": {"desc": "電磁接触器 主+コイル+補助(IEC)", "main_rows": [["1", "3", "5"], ["2", "4", "6"]], "coil": ["A1", "A2"], "aux": ["13", "14", "21", "22", "31", "32", "43", "44", "53", "54", "61", "62", "71", "72", "83", "84"], "stud": "M4", "z": 75},
-    "pb_contact": {"desc": "押ボタン/切替 接点ブロック(扉裏)", "blocks": [["13", "14"], ["21", "22"], ["43", "44"], ["31", "32"]], "stud": "M3.5", "z": 30},
-    "lamp": {"desc": "表示灯(扉裏)", "pins": ["+", "-"], "stud": "M3.5", "z": 30},
-    "meter": {"desc": "計器(電流計/電圧計・扉裏)", "pins": ["1", "2"], "stud": "M4", "z": 30},
-    "spd_otowa_lt": {"desc": "音羽電機工業 LT-TS23xx 免雷分離器SPD(分離器一体型・LT-TS2312S/2312DWS等)。端子番号は図面非印字=型式から補完(2人目)。線路側(電源側・上)端子: 1上=端子1 / 2上=端子3(2極・JIS 1/3=電源側)、3相品は 3上=端子5。接地: E下。劣化接点出力(Sタイプ): COM/NO(状態警報 SPDX/OLSPD へ)。出典: 音羽カタログ+手本1-12188-132(SPD-分離器n:1上→CP-WL:1 / 2上→:3)で裏取り(茂泉様確認2026-12-14)。★注意: 接続先(CP-WL/主幹等どの回路を保護するか)は盤固有の実配線で決まり型式では決まらない(132=CP-WL6辺・025=1辺・139/5-12073=0辺で実測確認)=自動生成は不可・接続は盤ごとに裏取り要。SIMPLE_PATTERNS外=補完非対象=inert(回帰ゼロ)。line_num=手本の位置ラベル(上n)→出力端子番号の対応(茂泉様要望: 出力に『上1(1)/上2(3)』と端子番号明記)。", "line": ["1上", "2上", "3上"], "line_num": {"1上": "1", "2上": "3", "3上": "5"}, "earth": ["E下"], "alarm": ["COM", "NO"], "stud": "M4", "z": 70}
+ "_comment": "型式→端子番号・位置・サイズ・高さ 辞書。印字されない規約端子(MCCB/リレー等)を型式から補完する。名前=From-To、位置(coords: 機器原点からのdx,dy[mm])+高さ(z: 取付板からの端子高さ[mm])=測長(3次元)、ねじ径(stud)=端末加工(圧着端子選定)。ブロックにTEMPLATE端子点があれば実位置優先、無ければcoords公称値。z/coords/studはカタログ値で精緻化。出典: IDEC RUシリーズ, 富士SCシリーズ(IEC 60947 標準端子). 新部品はpatterns/matchに追記して拡張。",
+ "patterns": {
+  "breaker_3P": {
+   "desc": "MCCB/ELCB 3極 主端子",
+   "rows": [
+    [
+     "1",
+     "3",
+     "5"
+    ],
+    [
+     "2",
+     "4",
+     "6"
+    ]
+   ],
+   "stud": "M6",
+   "z": 85,
+   "coords": {
+    "1": [
+     -25,
+     57
+    ],
+    "3": [
+     0,
+     57
+    ],
+    "5": [
+     25,
+     57
+    ],
+    "2": [
+     -25,
+     -57
+    ],
+    "4": [
+     0,
+     -57
+    ],
+    "6": [
+     25,
+     -57
+    ]
+   }
   },
-  "match": [
-    {"type_contains": "LT-TS", "pattern": "spd_otowa_lt"},
-    {"type_contains": "ZCV", "pattern": "breaker_zcv"},
-    {"parts": "MCCB", "pole": "3P", "pattern": "breaker_3P"},
-    {"parts": "MCCB", "pole": "2P", "pattern": "breaker_2P"},
-    {"parts": "ELCB", "pole": "3P", "pattern": "breaker_3P"},
-    {"parts": "ELCB", "pole": "2P", "pattern": "breaker_2P"},
-    {"parts": "MS", "pattern": "contactor"},
-    {"parts": "MC", "pattern": "contactor"},
-    {"type_contains": "CPS", "pattern": "breaker_2P"},
-    {"parts": "CP", "pattern": "breaker_2P"},
-    {"type_contains": "H3CR-A8", "pattern": "timer_H3CR_8pin"},
-    {"type_contains": "H3CR", "pattern": "timer_H3CR_11pin"},
-    {"type_contains": "MS4SA", "pattern": "timer_MS4S_8pin"},
-    {"type_contains": "MS4SC", "pattern": "timer_MS4S_8pin"},
-    {"type_contains": "MS4SF", "pattern": "timer_MS4S_8pin"},
-    {"type_contains": "MS4SR", "pattern": "timer_MS4S_8pin"},
-    {"type_contains": "MS4SY", "pattern": "timer_MS4S_8pin"},
-    {"type_contains": "MS4S", "pattern": "timer_MS4S_8pin"},
-    {"parts": "1ER", "pattern": "thermal_overload"},
-    {"type_contains": "TR38X", "pattern": "thermal_overload"},
-    {"type_contains": "TR65X", "pattern": "thermal_overload"},
-    {"type_contains": "TR(TK)", "pattern": "thermal_overload"},
-    {"type_contains": "RU4S", "pattern": "relay_RU4S"},
-    {"type_contains": "RU2S", "pattern": "relay_RU2S"},
-    {"type_contains": "R87F", "pattern": "relay_R87F"},
-    {"type_contains": "MY4", "pattern": "relay_RU4S"},
-    {"type_contains": "MY2", "pattern": "relay_RU2S"},
-    {"type_contains": "G7K-4", "pattern": "relay_RU4S"},
-    {"parts": "AXR", "pattern": "relay_RU4S"},
-    {"parts": "ﾋｭｰｽﾞﾎﾙﾀﾞ", "pattern": "fuse"},
-    {"parts": "F", "pattern": "fuse"},
-    {"parts": "PBS", "pattern": "pb_contact"},
-    {"parts": "COS", "pattern": "pb_contact"},
-    {"parts": "SL", "pattern": "lamp"},
-    {"parts": "WL", "pattern": "lamp"},
-    {"parts": "PL", "pattern": "lamp"},
-    {"parts": "AM", "pattern": "meter"},
-    {"parts": "VM", "pattern": "meter"}
-  ],
-  "_needs_catalog": ["INV (FR-F820 等インバータ)", "TB (端子台=印字あり)", "特殊計器"]
+  "breaker_2P": {
+   "desc": "MCCB/ELCB 2極 主端子",
+   "rows": [
+    [
+     "1",
+     "3"
+    ],
+    [
+     "2",
+     "4"
+    ]
+   ],
+   "stud": "M4",
+   "z": 75,
+   "coords": {
+    "1": [
+     -12.5,
+     40
+    ],
+    "3": [
+     12.5,
+     40
+    ],
+    "2": [
+     -12.5,
+     -42
+    ],
+    "4": [
+     12.5,
+     -42
+    ]
+   }
+  },
+  "breaker_2P_N": {
+   "desc": "MCCB/ELCB 2P+N",
+   "rows": [
+    [
+     "1",
+     "3",
+     "N"
+    ],
+    [
+     "2",
+     "4",
+     "N"
+    ]
+   ],
+   "stud": "M4",
+   "z": 75
+  },
+  "breaker_zcv": {
+   "desc": "漏電警報付MCCB/ELCB(三菱 NF/NV-ZCV 系)。主端子(1-6・余剰極は無害)＋漏電警報接点 EALc(共通)/EALa(a接点NO)/EALb(b接点NC)。警報接点は別シンボル(CMNTJ='漏電警報')でTYPE欄が空のことが多いが、主機TYPE 'NF*-ZCV' で解決する。端子名は手本4-21088(MCCB:EALc/EALa)で裏取り。",
+   "pins": [
+    "1",
+    "3",
+    "5",
+    "2",
+    "4",
+    "6",
+    "N",
+    "EALc",
+    "EALa",
+    "EALb"
+   ],
+   "main": [
+    "1",
+    "3",
+    "5",
+    "2",
+    "4",
+    "6"
+   ],
+   "alarm": [
+    "EALc",
+    "EALa",
+    "EALb"
+   ],
+   "stud": "M4",
+   "z": 75
+  },
+  "fuse": {
+   "desc": "ヒューズ",
+   "rows": [
+    [
+     "1"
+    ],
+    [
+     "2"
+    ]
+   ],
+   "stud": "M4",
+   "z": 60,
+   "coords": {
+    "1": [
+     0,
+     5
+    ],
+    "2": [
+     0,
+     -5
+    ]
+   }
+  },
+  "relay_RU4S": {
+   "desc": "アイデック RU4S 4PDT 14pinソケット。各極 pin N=NC, N+4=NO, N+8=COM の標準IDEC配列(pins配列順と一致)＝COM9-12/NO5-8/NC1-4/coil13-14。手本(86X=RU4S: a接点が101D=10/101G=6, KA=12/KB=8)と電気的整合(NO接点=COM+NO)の双方で裏取り。旧desc『COM1-4』はpins配列とも手本とも矛盾のため訂正。オムロンMY4/G7K-4も同一規約(リレータイマーPDF p16 Vision裏取り2026-12-07=MY4Z接点構成図がRU4Sと同一)のため本パターンを共用(旧relay_my4は誤りで廃止)。",
+   "pins": [
+    "1",
+    "5",
+    "9",
+    "2",
+    "6",
+    "10",
+    "3",
+    "7",
+    "11",
+    "4",
+    "8",
+    "12",
+    "13",
+    "14"
+   ],
+   "coil": [
+    "13",
+    "14"
+   ],
+   "com": [
+    "9",
+    "10",
+    "11",
+    "12"
+   ],
+   "no": [
+    "5",
+    "6",
+    "7",
+    "8"
+   ],
+   "nc": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ],
+   "stud": "socket",
+   "z": 55
+  },
+  "relay_RU2S": {
+   "desc": "アイデック RU2S(2PDT)。各極 N=NC/N+4=NO/N+8=COM＝COM9-12/NO5-8/NC1-4(RU4Sと同一規約)。リレータイマーPDF p36(Vision裏取り2026-12-07)の接点構成図で可動接点=下段9-12=COMを確認。旧値COM1,4/NC9,12は反転誤り(RU4Sと同じ)。実図面(30X等)が14pin番号で2極超を使うため4極ぶん用意(余剰極は未使用接点数ぶんのみ割付＝無害)",
+   "pins": [
+    "1",
+    "5",
+    "9",
+    "2",
+    "6",
+    "10",
+    "3",
+    "7",
+    "11",
+    "4",
+    "8",
+    "12",
+    "13",
+    "14"
+   ],
+   "coil": [
+    "13",
+    "14"
+   ],
+   "com": [
+    "9",
+    "10",
+    "11",
+    "12"
+   ],
+   "no": [
+    "5",
+    "6",
+    "7",
+    "8"
+   ],
+   "nc": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ],
+   "stud": "socket",
+   "z": 50
+  },
+  "relay_R87F": {
+   "desc": "オムロン MYタイプ相当 14pin。COM9-12/NO5-8/NC1-4(リレータイマーPDF p16 オムロンMY2/MY4Z接点構成図=Vision裏取り2026-12-07で確認＝IDEC RUと同一規約)。旧値COM1-4/NC9-12は反転誤り",
+   "pins": [
+    "1",
+    "5",
+    "9",
+    "2",
+    "6",
+    "10",
+    "3",
+    "7",
+    "11",
+    "4",
+    "8",
+    "12",
+    "13",
+    "14"
+   ],
+   "coil": [
+    "13",
+    "14"
+   ],
+   "com": [
+    "9",
+    "10",
+    "11",
+    "12"
+   ],
+   "no": [
+    "5",
+    "6",
+    "7",
+    "8"
+   ],
+   "nc": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ],
+   "stud": "socket",
+   "z": 55
+  },
+  "thermal_overload": {
+   "desc": "熱動過負荷継電器(富士TR系/熱動51)。主端子(ヒータ)1-6 ＋ トリップ接点 NC95-96/NO97-98(IEC標準・ネット裏取り+手本5-12043で確認)",
+   "pins": [
+    "1",
+    "3",
+    "5",
+    "2",
+    "4",
+    "6",
+    "95",
+    "96",
+    "97",
+    "98"
+   ],
+   "main": [
+    "1",
+    "3",
+    "5",
+    "2",
+    "4",
+    "6"
+   ],
+   "nc": [
+    "95",
+    "96"
+   ],
+   "no": [
+    "97",
+    "98"
+   ],
+   "stud": "socket",
+   "z": 55
+  },
+  "timer_H3CR_8pin": {
+   "desc": "OMRON H3CR-A8 8ピンタイマ(電源2-7 / 接点 極1:COM8-NO6-NC5, 極2:COM1-NO3-NC4). データシートCSM_H3CR-A/l084で確認",
+   "pins": [
+    "1",
+    "3",
+    "4",
+    "5",
+    "6",
+    "8",
+    "2",
+    "7"
+   ],
+   "coil": [
+    "2",
+    "7"
+   ],
+   "com": [
+    "8",
+    "1"
+   ],
+   "no": [
+    "6",
+    "3"
+   ],
+   "nc": [
+    "5",
+    "4"
+   ],
+   "stud": "socket",
+   "z": 55
+  },
+  "timer_H3CR_11pin": {
+   "desc": "OMRON H3CR-A 11ピンタイマ(電源2-10 / 制御 ゲート5・スタート6・リセット7 / 接点 極1:COM1-NO3-NC4, 極2:COM11-NO9-NC8). データシートl084で確認",
+   "pins": [
+    "1",
+    "3",
+    "4",
+    "9",
+    "8",
+    "11",
+    "2",
+    "10",
+    "5",
+    "6",
+    "7"
+   ],
+   "coil": [
+    "2",
+    "10"
+   ],
+   "com": [
+    "1",
+    "11"
+   ],
+   "no": [
+    "3",
+    "9"
+   ],
+   "nc": [
+    "4",
+    "8"
+   ],
+   "stud": "socket",
+   "z": 55
+  },
+  "timer_MS4S_8pin": {
+   "desc": "共立継器/富士 MS4S系 8ピンタイマ(MS4SA/SC/SF/SR/SY等, オン/オフデレー・リピート・スターデルタ). 電源2-7 / 極1:COM1-NO3-NC4, 極2:COM8-NO6-NC5. 現場資料『富士電機・オムロン・IDEC・共立継器_リレータイマー.pdf』の端子配置図＋手本(5-12043 2-401=2,5,6,7,8)で確認",
+   "pins": [
+    "1",
+    "3",
+    "4",
+    "5",
+    "6",
+    "8",
+    "2",
+    "7"
+   ],
+   "coil": [
+    "2",
+    "7"
+   ],
+   "com": [
+    "1",
+    "8"
+   ],
+   "no": [
+    "3",
+    "6"
+   ],
+   "nc": [
+    "4",
+    "5"
+   ],
+   "stud": "socket",
+   "z": 55
+  },
+  "contactor": {
+   "desc": "電磁接触器 主+コイル+補助(IEC)",
+   "main_rows": [
+    [
+     "1",
+     "3",
+     "5"
+    ],
+    [
+     "2",
+     "4",
+     "6"
+    ]
+   ],
+   "coil": [
+    "A1",
+    "A2"
+   ],
+   "aux": [
+    "13",
+    "14",
+    "21",
+    "22",
+    "31",
+    "32",
+    "43",
+    "44",
+    "53",
+    "54",
+    "61",
+    "62",
+    "71",
+    "72",
+    "83",
+    "84"
+   ],
+   "stud": "M4",
+   "z": 75
+  },
+  "pb_contact": {
+   "desc": "押ボタン/切替 接点ブロック(扉裏)",
+   "blocks": [
+    [
+     "13",
+     "14"
+    ],
+    [
+     "21",
+     "22"
+    ],
+    [
+     "43",
+     "44"
+    ],
+    [
+     "31",
+     "32"
+    ]
+   ],
+   "stud": "M3.5",
+   "z": 30
+  },
+  "lamp": {
+   "desc": "表示灯(扉裏)",
+   "pins": [
+    "+",
+    "-"
+   ],
+   "stud": "M3.5",
+   "z": 30
+  },
+  "meter": {
+   "desc": "計器(電流計/電圧計・扉裏)",
+   "pins": [
+    "1",
+    "2"
+   ],
+   "stud": "M4",
+   "z": 30
+  },
+  "spd_otowa_lt": {
+   "desc": "音羽電機工業 LT-TS23xx 免雷分離器SPD(分離器一体型・LT-TS2312S/2312DWS等)。端子番号は図面非印字=型式から補完(2人目)。線路側(電源側・上)端子: 1上=端子1 / 2上=端子3(2極・JIS 1/3=電源側)、3相品は 3上=端子5。接地: E下。劣化接点出力(Sタイプ): COM/NO(状態警報 SPDX/OLSPD へ)。出典: 音羽カタログ+手本1-12188-132(SPD-分離器n:1上→CP-WL:1 / 2上→:3)で裏取り(茂泉様確認2026-12-14)。★注意: 接続先(CP-WL/主幹等どの回路を保護するか)は盤固有の実配線で決まり型式では決まらない(132=CP-WL6辺・025=1辺・139/5-12073=0辺で実測確認)=自動生成は不可・接続は盤ごとに裏取り要。SIMPLE_PATTERNS外=補完非対象=inert(回帰ゼロ)。line_num=手本の位置ラベル(上n)→出力端子番号の対応(茂泉様要望: 出力に『上1(1)/上2(3)』と端子番号明記)。",
+   "line": [
+    "1上",
+    "2上",
+    "3上"
+   ],
+   "line_num": {
+    "1上": "1",
+    "2上": "3",
+    "3上": "5"
+   },
+   "earth": [
+    "E下"
+   ],
+   "alarm": [
+    "COM",
+    "NO"
+   ],
+   "stud": "M4",
+   "z": 70
+  },
+  "remocon_tu_wr3400": {
+   "desc": "端子ユニット T/U(信号1-4/ｼﾛ+状態W/A/B)（パナソニック WR3400）（出所: Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)）",
+   "pins": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "ｼﾛ",
+    "W",
+    "A",
+    "B"
+   ],
+   "stud": "socket",
+   "z": 55,
+   "maker": "パナソニック",
+   "model": "WR3400",
+   "source": "Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)",
+   "user_added": true
+  },
+  "remocon_rtr_wr2311": {
+   "desc": "リモコントランス(一次1/2・二次ｱｵ/ｼﾛ24V)（パナソニック WR2311）（出所: Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)）",
+   "pins": [
+    "1",
+    "2",
+    "ｱｵ",
+    "ｼﾛ"
+   ],
+   "stud": "socket",
+   "z": 55,
+   "maker": "パナソニック",
+   "model": "WR2311",
+   "source": "Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)",
+   "user_added": true
+  },
+  "remocon_tuin_wrt3224k": {
+   "desc": "接点入力T/U（パナソニック WRT3224K）（出所: Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)）",
+   "pins": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "AC24V",
+    "信号"
+   ],
+   "stud": "socket",
+   "z": 55,
+   "maker": "パナソニック",
+   "model": "WRT3224K",
+   "source": "Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)",
+   "user_added": true
+  },
+  "remocon_ytm_wrt3540k": {
+   "desc": "年間プログラムタイマユニット YTM（パナソニック WRT3540K）（出所: Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)）",
+   "pins": [
+    "同期入力",
+    "同期出力",
+    "AC24V",
+    "信号"
+   ],
+   "stud": "socket",
+   "z": 55,
+   "maker": "パナソニック",
+   "model": "WRT3540K",
+   "source": "Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)",
+   "user_added": true
+  },
+  "remocon_eeu_wrt3251": {
+   "desc": "EEスイッチ連動ユニット EEU（パナソニック WRT3251）（出所: Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)）",
+   "pins": [
+    "2",
+    "3",
+    "4",
+    "5",
+    "7",
+    "信号"
+   ],
+   "stud": "socket",
+   "z": 55,
+   "maker": "パナソニック",
+   "model": "WRT3251",
+   "source": "Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)",
+   "user_added": true
+  },
+  "remocon_cpu_wrt2050": {
+   "desc": "伝送ユニット CPU(電源+信号線N1/N2)（パナソニック WRT2050K）（出所: Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)）",
+   "pins": [
+    "電源",
+    "N1信号",
+    "N2信号"
+   ],
+   "stud": "socket",
+   "z": 55,
+   "maker": "パナソニック",
+   "model": "WRT2050K",
+   "source": "Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)",
+   "user_added": true
+  },
+  "remocon_rry_wr6166": {
+   "desc": "リモコンリレー20A(信号コイルｱｵ/ｼﾛ 2線)（パナソニック WR6166）（出所: Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)）",
+   "pins": [
+    "ｱｵ",
+    "ｼﾛ"
+   ],
+   "stud": "socket",
+   "z": 55,
+   "maker": "パナソニック",
+   "model": "WR6166",
+   "source": "Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)",
+   "user_added": true,
+   "coil": [
+    "ｱｵ",
+    "ｼﾛ"
+   ]
+  },
+  "remocon_spu_wr3925": {
+   "desc": "信号線雷サージ防護ユニット SPU(4回路)（パナソニック WR3925）（出所: Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)）",
+   "pins": [
+    "1",
+    "2",
+    "3",
+    "4"
+   ],
+   "stud": "socket",
+   "z": 55,
+   "maker": "パナソニック",
+   "model": "WR3925",
+   "source": "Panasonic 多重伝送フル2線式リモコン(型式=公開カタログ確認/端子=図面TERMINAL定義+手本From-To裏取り)",
+   "user_added": true
+  }
+ },
+ "match": [
+  {
+   "type_contains": "WR6165",
+   "pattern": "remocon_rry_wr6166"
+  },
+  {
+   "type_contains": "WRT2050",
+   "pattern": "remocon_cpu_wrt2050"
+  },
+  {
+   "type_contains": "WRT3251K",
+   "pattern": "remocon_eeu_wrt3251"
+  },
+  {
+   "type_contains": "WR2301",
+   "pattern": "remocon_rtr_wr2311"
+  },
+  {
+   "type_contains": "NQX88304",
+   "pattern": "remocon_tu_wr3400"
+  },
+  {
+   "pattern": "remocon_spu_wr3925",
+   "type_contains": "WR3925"
+  },
+  {
+   "pattern": "remocon_rry_wr6166",
+   "type_contains": "WR6166"
+  },
+  {
+   "pattern": "remocon_cpu_wrt2050",
+   "type_contains": "WRT2050K"
+  },
+  {
+   "pattern": "remocon_eeu_wrt3251",
+   "type_contains": "WRT3251"
+  },
+  {
+   "pattern": "remocon_ytm_wrt3540k",
+   "type_contains": "WRT3540K"
+  },
+  {
+   "pattern": "remocon_tuin_wrt3224k",
+   "type_contains": "WRT3224K"
+  },
+  {
+   "pattern": "remocon_rtr_wr2311",
+   "type_contains": "WR2311"
+  },
+  {
+   "pattern": "remocon_tu_wr3400",
+   "type_contains": "WR3400"
+  },
+  {
+   "type_contains": "LT-TS",
+   "pattern": "spd_otowa_lt"
+  },
+  {
+   "type_contains": "ZCV",
+   "pattern": "breaker_zcv"
+  },
+  {
+   "parts": "MCCB",
+   "pole": "3P",
+   "pattern": "breaker_3P"
+  },
+  {
+   "parts": "MCCB",
+   "pole": "2P",
+   "pattern": "breaker_2P"
+  },
+  {
+   "parts": "ELCB",
+   "pole": "3P",
+   "pattern": "breaker_3P"
+  },
+  {
+   "parts": "ELCB",
+   "pole": "2P",
+   "pattern": "breaker_2P"
+  },
+  {
+   "parts": "MS",
+   "pattern": "contactor"
+  },
+  {
+   "parts": "MC",
+   "pattern": "contactor"
+  },
+  {
+   "type_contains": "CPS",
+   "pattern": "breaker_2P"
+  },
+  {
+   "parts": "CP",
+   "pattern": "breaker_2P"
+  },
+  {
+   "type_contains": "H3CR-A8",
+   "pattern": "timer_H3CR_8pin"
+  },
+  {
+   "type_contains": "H3CR",
+   "pattern": "timer_H3CR_11pin"
+  },
+  {
+   "type_contains": "MS4SA",
+   "pattern": "timer_MS4S_8pin"
+  },
+  {
+   "type_contains": "MS4SC",
+   "pattern": "timer_MS4S_8pin"
+  },
+  {
+   "type_contains": "MS4SF",
+   "pattern": "timer_MS4S_8pin"
+  },
+  {
+   "type_contains": "MS4SR",
+   "pattern": "timer_MS4S_8pin"
+  },
+  {
+   "type_contains": "MS4SY",
+   "pattern": "timer_MS4S_8pin"
+  },
+  {
+   "type_contains": "MS4S",
+   "pattern": "timer_MS4S_8pin"
+  },
+  {
+   "parts": "1ER",
+   "pattern": "thermal_overload"
+  },
+  {
+   "type_contains": "TR38X",
+   "pattern": "thermal_overload"
+  },
+  {
+   "type_contains": "TR65X",
+   "pattern": "thermal_overload"
+  },
+  {
+   "type_contains": "TR(TK)",
+   "pattern": "thermal_overload"
+  },
+  {
+   "type_contains": "RU4S",
+   "pattern": "relay_RU4S"
+  },
+  {
+   "type_contains": "RU2S",
+   "pattern": "relay_RU2S"
+  },
+  {
+   "type_contains": "R87F",
+   "pattern": "relay_R87F"
+  },
+  {
+   "type_contains": "MY4",
+   "pattern": "relay_RU4S"
+  },
+  {
+   "type_contains": "MY2",
+   "pattern": "relay_RU2S"
+  },
+  {
+   "type_contains": "G7K-4",
+   "pattern": "relay_RU4S"
+  },
+  {
+   "parts": "AXR",
+   "pattern": "relay_RU4S"
+  },
+  {
+   "parts": "ﾋｭｰｽﾞﾎﾙﾀﾞ",
+   "pattern": "fuse"
+  },
+  {
+   "parts": "F",
+   "pattern": "fuse"
+  },
+  {
+   "parts": "PBS",
+   "pattern": "pb_contact"
+  },
+  {
+   "parts": "COS",
+   "pattern": "pb_contact"
+  },
+  {
+   "parts": "SL",
+   "pattern": "lamp"
+  },
+  {
+   "parts": "WL",
+   "pattern": "lamp"
+  },
+  {
+   "parts": "PL",
+   "pattern": "lamp"
+  },
+  {
+   "parts": "AM",
+   "pattern": "meter"
+  },
+  {
+   "parts": "VM",
+   "pattern": "meter"
+  }
+ ],
+ "_needs_catalog": [
+  "INV (FR-F820 等インバータ)",
+  "TB (端子台=印字あり)",
+  "特殊計器"
+ ]
 }
