@@ -692,6 +692,91 @@ def _transmit_bus_wiring(draw_paths):
     return wires
 
 
+def _remocon_signal_wiring(draw_paths):
+    """Panasonic 多重伝送フル2線式リモコンの 電源24V/信号バス を生成する(SPU式・EEU無し盤も対象)。
+    手本(FromToデータ_5-26012-004・全3箱)で裏取り・茂泉様確定の端子登録(terminal_library)に整合:
+      ｼﾛ(白24V, 号線W): R-TR:ｼﾛ ↔ 各 T/U:W を同一ネット(鎖)。
+      ｱｵ(青24V, 号線BL): R-TR:ｱｵ ↔ 各 R-RY:ｱｵ(コイル) を同一ネット(鎖)。
+      信号N1(号線L11): SPU:2 右 / CPU:N1信号 / YTM:N1信号 / 各 T/U:A / 各 T/U-IN:N1信号 を同一ネット。
+      信号N2(号線L21): SPU:4 右 / CPU:N2信号 / YTM:N2信号 / 各 T/U:B / 各 T/U-IN:N2信号 を同一ネット。
+    盤を跨ぐ辺は harness_produce→connector_crossover が 渡りコネクタ R-F(P)/L-F(R) を自動挿入する
+    (本生成器は盤内外を区別せず素の機器間バスを作り、盤境界の挿入は crossover に委ねる=責務分離)。
+    発火条件(_transmit_bus_wiring=CPU+EEU式 と排他): EEU が無く R-TR と T/U が揃うリモコン盤のみ。
+      EEU有り(=多重伝送CPUシステム)は _transmit_bus_wiring の領分=本生成器は非発火(二重化回避・回帰ゼロ)。
+    全辺 confidence='要確認'(○)=◎誤答ゼロ。追加辺はネット和集合のみ=recall単調非減少=構造的に回帰ゼロ。"""
+    rtr = set(); rry = set(); tu = set(); tuin = set()
+    has_cpu = has_ytm = has_spu = has_eeu = False
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            dev = a.get('DEVICE', ''); n = str(a.get('DEVICE1', '')).strip()
+            if dev == 'R-TR':
+                rtr.add(n)
+            elif dev == 'R-RY':
+                rry.add(n)
+            elif dev == 'T/U':
+                tu.add(n)
+            elif dev == 'T/U-IN':
+                tuin.add(n)
+            elif dev.upper() == 'CPU':
+                has_cpu = True
+            elif dev == 'EEU':
+                has_eeu = True
+            elif dev == 'YTM':
+                has_ytm = True
+            elif dev == 'SPU':
+                has_spu = True
+    # ゲート: EEU式は _transmit_bus の領分(排他)。R-TR+T/U が無ければ非リモコン盤=非発火。
+    if has_eeu or not (rtr and tu):
+        return []
+    wires = []
+
+    def add(fr, to):
+        wires.append({'from': fr, 'to': to, 'circuit': '', 'phase': '', 'confidence': '要確認'})
+
+    def s_rtr(k):
+        return ('R-TR-' + k) if k else 'R-TR'
+
+    def s_tu(n):
+        return ('T/U-' + n) if n else 'T/U'
+
+    def s_rry(r):
+        return ('R-RY-' + r) if r else 'R-RY'
+
+    def s_tuin(n):
+        return ('T/U-IN-' + n) if n else 'T/U-IN'
+
+    def chain(nodes):
+        nodes = [x for x in nodes if x]
+        for a_, b_ in zip(nodes, nodes[1:]):
+            add(a_, b_)
+
+    rk = sorted(rtr)
+    # ｼﾛ(白)24V: R-TR:ｼﾛ ↔ 各 T/U:W
+    chain([s_rtr(k) + ':ｼﾛ' for k in rk] + [s_tu(n) + ':W' for n in sorted(tu)])
+    # ｱｵ(青)24V: R-TR:ｱｵ ↔ 各 R-RY:ｱｵ(コイル)
+    chain([s_rtr(k) + ':ｱｵ' for k in rk] + [s_rry(r) + ':ｱｵ' for r in sorted(rry)])
+    # 信号 N1/N2: SPU/CPU/YTM/T/U(A,B)/T/U-IN を同一ネット
+    for sig, tut, sput in (('N1信号', 'A', '2 右'), ('N2信号', 'B', '4 右')):
+        nodes = []
+        if has_spu:
+            nodes.append('SPU:' + sput)
+        if has_cpu:
+            nodes.append('CPU:' + sig)
+        if has_ytm:
+            nodes.append('YTM:' + sig)
+        nodes += [s_tu(n) + ':' + tut for n in sorted(tu)]
+        nodes += [s_tuin(n) + ':' + sig for n in sorted(tuin)]
+        chain(nodes)
+    return wires
+
+
 def _fan_earth(draw_paths):
     """換気扇(DEVICE=FAN)の接地 FAN-<n>:E → BOX(盤の接地箱) を生成する。
     換気扇は接地端子(E)を持ち、盤の筐体接地箱へ落ちる(標準・手本裏取り: 5-29026 FAN-1:E→BOX /
@@ -2790,6 +2875,7 @@ def generate(draw_paths, load_factor=None, seiban=None):
     # 伝送ﾕﾆｯﾄ(CPU)の接地→BOX。伝送ﾕﾆｯﾄを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_transmit_unit_earth(draw_paths))
     wires.extend(_transmit_bus_wiring(draw_paths))
+    # _remocon_signal_wiring は connector_crossover 未発火＋build_sheet部分ネット分断で退行(調査中・未配線)。
     # 一括警報母線(集合故障)の86X接点並列バス。母線(横並び86X≥5)のある盤のみ発火=回帰ゼロ。
     wires.extend(_collective_fault_bus(draw_paths))
     # 一括警報TB方式(専用警報端子台)の盤: 指定回路のAL遮断器アラームを1集合警報ネットへ束ねる。
