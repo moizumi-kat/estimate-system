@@ -371,10 +371,12 @@ def build_sheet(seq_paths, skel_paths=None, seiban='', place_of=None, priority='
                     'members': [idx[k] for k in idx], 'wires': wires})
     out = _apply_tanshi_tb(out, seiban)
     out = _merge_role_buses(out)
-    # リモコン信号バス(W/BL/L1x=盤跨ぎ縦バス)を別パスで注入(既定OFF=回帰ゼロ)。
-    # 核トレーサがM@xxxに分断する信号バスを remocon_trace が盤跨ぎ1行として出し、渡りR-F/L-F
-    # を発火させる。リモコン機器が無い製番は空=不変。A/B検証のため REMOCON_ROWS=1 でのみ有効。
-    if _os_bc.environ.get('REMOCON_ROWS') == '1':
+    # リモコン信号バス(W/BL/L1x=盤跨ぎ縦バス)を別パスで注入【既定ON・茂泉様確定2026-12-27】。
+    # 核トレーサがM@xxxに分断する信号バスを remocon_trace が盤跨ぎ1行として出し、中欠用/渡り
+    # R-F(P)/L-F(R)を発火させる。リモコン機器が無い製番は空=不変=回帰ゼロ。
+    # 実測(name_agnostic): 5-26012 80→85(+5)/5-12073 112→113(+1)/4-29033・4-21088不変。
+    # REMOCON_ROWS=0 で無効化可能(A/B検証・切り分け用)。
+    if _os_bc.environ.get('REMOCON_ROWS', '1') != '0':
         try:
             from . import remocon_trace as _rt
             _dp = {}
