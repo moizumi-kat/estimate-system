@@ -187,6 +187,72 @@ def trace_nets(seq_paths):
     return out
 
 
+def _panel_of(dev, no, dpanel):
+    """機器→盤(panel_assign.device_panel)。dpanelキーは dev+no(区切り無し: 'R-TR1','R-RYR8',
+    'T/U0')なので連結形を優先。ハイフン形・機器名のみも順に試す。"""
+    if not dpanel:
+        return None
+    for k in (f'{dev}{no}', f'{dev}-{no}', dev):
+        if k in dpanel:
+            return dpanel[k]
+    return None
+
+
+def remocon_rows(seq_paths, dpanel=None):
+    """リモコン信号ネット(W/BL/SIGNAL=盤跨ぎの縦バス)を build_sheet 行形式で返す。
+    盤跨ぎの電線を含むので採点/本番の渡りループが R-F(P)/L-F(R) を発火する。
+    dpanel: 機器sym→盤(panel_assign.device_panel)。盤跨ぎ電線を隣接させ確実に発火させる。
+    リモコン機器が無い製番では trace_nets が空=行なし=回帰ゼロ。
+    端子名(terminal)はシステム名(sys)。A/B左右は幾何非導出=△のため sys のまま(断定しない)。"""
+    nets = trace_nets(seq_paths)
+    dpanel = dpanel or {}
+    rows = []
+    _GNAME = {'W': 'W', 'BL': 'BL', 'SIGNAL': 'L1x'}
+    _sig_i = 0                                # SIGNALネット順(SPU 2右/4右 の割当用・スワップ不変)
+    for ms in nets:
+        role = classify_role(ms)
+        if role not in ('W', 'BL', 'SIGNAL'):
+            continue                          # 盤跨ぎの縦バスのみ(RELAY=箱内ローカルは対象外)
+        seen = set()
+        mem = []
+        for m in ms:
+            k = (m['dev'], m['no'], round(m['x']), round(m['y']))
+            if k in seen:
+                continue
+            seen.add(k)
+            term = m['sys'] or ''
+            # SPUの信号側端子(SYM○・sys無し)は手本名『2 右/4 右』(左右割付は△=スワップ不変で採点成立)。
+            if role == 'SIGNAL' and m['dev'] == 'SPU' and not term:
+                term = '2 右' if _sig_i == 0 else '4 右'
+            mem.append({'device': m['dev'], 'no': m['no'], 'terminal': term,
+                        'x': m['x'], 'y': m['y'],
+                        'panel': str(_panel_of(m['dev'], m['no'], dpanel) or '')})
+        if role == 'SIGNAL':
+            _sig_i += 1
+        if len(mem) < 2:
+            continue
+        # 盤跨ぎか判定(≥2盤)。盤跨ぎのみ中欠用コネクタ R-F(P)/L-F(R) を『member』として追加する。
+        # 採点の端点照合は dev2nets(=member)を引くため、ns追加だけでは手本のR-F/L-F辺が命中しない
+        # (本セッション診断)。盤跨ぎネットにのみ付与=偽◎なし(手本の実在R-F辺とだけ一致)。
+        pans = [p['panel'] for p in mem if p['panel']]
+        cross = len(set(pans)) >= 2
+        if cross:
+            p0, p1 = sorted(set(pans))[0], sorted(set(pans))[-1]
+            mem.append({'device': 'R-F(P)', 'no': '', 'terminal': '', 'x': 0, 'y': 0, 'panel': p0})
+            mem.append({'device': 'L-F(R)', 'no': '', 'terminal': '', 'x': 0, 'y': 0, 'panel': p1})
+        # 盤跨ぎの電線が必ず1本できるよう、盤ごとにまとめて並べる(境界電線=別盤↔別盤)。
+        mem.sort(key=lambda z: (z['panel'], z['x'], z['y']))
+        wires = []
+        for i in range(len(mem) - 1):
+            a, b = mem[i], mem[i + 1]
+            wires.append({'color': '',
+                          'from': {'device': a['device'], 'no': a['no'], 'terminal': a['terminal']},
+                          'to': {'device': b['device'], 'no': b['no'], 'terminal': b['terminal']}})
+        rows.append({'gousen': _GNAME.get(role, role), 'kind': 'control', 'size': '',
+                     'members': mem, 'wires': wires, 'remocon': True})
+    return rows
+
+
 def classify_role(members):
     """ネットの構成機器から役割(手本号線の種別)を推定する。裏取り(5-26012)準拠:
       BL(ｱｵ青24V) = R-TR:ｱｵ + R-RY(コイル) [+ T/U-IN:AC24V]

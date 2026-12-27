@@ -370,7 +370,26 @@ def build_sheet(seq_paths, skel_paths=None, seiban='', place_of=None, priority='
         out.append({'gousen': g, 'kind': kind, 'size': size,
                     'members': [idx[k] for k in idx], 'wires': wires})
     out = _apply_tanshi_tb(out, seiban)
-    return _merge_role_buses(out)
+    out = _merge_role_buses(out)
+    # リモコン信号バス(W/BL/L1x=盤跨ぎ縦バス)を別パスで注入(既定OFF=回帰ゼロ)。
+    # 核トレーサがM@xxxに分断する信号バスを remocon_trace が盤跨ぎ1行として出し、渡りR-F/L-F
+    # を発火させる。リモコン機器が無い製番は空=不変。A/B検証のため REMOCON_ROWS=1 でのみ有効。
+    if _os_bc.environ.get('REMOCON_ROWS') == '1':
+        try:
+            from . import remocon_trace as _rt
+            _dp = {}
+            try:
+                from . import panel_assign as _pa
+                _sd = _os_bc.path.dirname(seq_paths[0]) if seq_paths else ''
+                _dp = _pa.device_panel(_sd) if _sd else {}
+            except Exception:
+                _dp = {}
+            _rrows = _rt.remocon_rows(list(seq_paths) + list(skel_paths or []), _dp)
+            if _rrows:
+                out = list(out) + _rrows
+        except Exception:
+            pass
+    return out
 
 
 def to_csv(sheet, path):
