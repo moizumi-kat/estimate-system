@@ -28,6 +28,7 @@ except Exception:                      # pragma: no cover
 _SIG_DEV = ('T/U', 'T/U-IN', 'R-RY', 'R-TR', 'SPU', 'CPU', 'YTM')
 _TOL = 7.0                              # 点量子化・T字分岐の許容(図面格子50に対し十分小)
 _BIND = 12.0                            # 端子○→線端点バインド許容(○半径5+余裕)
+_SYM_R = 250.0                          # 属性のみ機器(SPU)のSYM○帰属半径(機器INSERT比)
 
 
 def _block_circles(doc, bn):
@@ -43,6 +44,7 @@ def _device_terminals(doc):
     戻り: [{'dev','no','sys','x','y'}]  sys=システム端子名(無ければ None)。"""
     msp = doc.modelspace()
     out = []
+    _symless = []
     for ins in msp.query('INSERT'):
         a = {x.dxf.tag: (x.dxf.text or '').strip() for x in (ins.attribs or [])}
         d = a.get('DEVICE', '')
@@ -63,7 +65,8 @@ def _device_terminals(doc):
         tn = [((att.dxf.text or '').strip(), att.dxf.insert.x, att.dxf.insert.y)
               for att in (ins.attribs or [])
               if att.dxf.tag.startswith('TERMINAL') and (att.dxf.text or '').strip()]
-        for (cx, cy) in _block_circles(doc, bn):
+        bc = _block_circles(doc, bn)
+        for (cx, cy) in bc:
             ax, ay = tf(cx, cy)
             sysnm = None
             if tn:
@@ -71,6 +74,18 @@ def _device_terminals(doc):
                 if math.dist((b[1], b[2]), (ax, ay)) < 70:
                     sysnm = b[0]
             out.append({'dev': d, 'no': no, 'sys': sysnm, 'x': ax, 'y': ay})
+        # ブロック内に端子○を持たない属性のみブロック(例 SPU=LZ_ZOKUSEI1)は、端子が
+        # モデル空間の SYM レイヤ○で描かれる。該当機器INSERT(ox,oy)のみ別途収集する。
+        if not bc:
+            _symless.append((d, no, ox, oy))
+    # 属性のみ信号機器へ SYM○端子を割当(最近傍の該当INSERTに帰属＝他機器との混同回避)
+    if _symless:
+        syms = [(e.dxf.center.x, e.dxf.center.y)
+                for e in msp if e.dxftype() == 'CIRCLE' and e.dxf.layer == 'SYM']
+        for (scx, scy) in syms:
+            near = min(_symless, key=lambda z: (z[2] - scx) ** 2 + (z[3] - scy) ** 2)
+            if abs(near[2] - scx) < _SYM_R and abs(near[3] - scy) < _SYM_R:
+                out.append({'dev': near[0], 'no': near[1], 'sys': None, 'x': scx, 'y': scy})
     return out
 
 
