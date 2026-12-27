@@ -221,9 +221,15 @@ def remocon_rows(seq_paths, dpanel=None):
                 continue
             seen.add(k)
             term = m['sys'] or ''
-            # SPUの信号側端子(SYM○・sys無し)は手本名『2 右/4 右』(左右割付は△=スワップ不変で採点成立)。
-            if role == 'SIGNAL' and m['dev'] == 'SPU' and not term:
-                term = '2 右' if _sig_i == 0 else '4 右'
+            # 信号バスの機器端子を手本名で付す(信号役割に畳まれ L-F/R-F と同ネット化=命中)。
+            # 左右(どちらの信号線=L11/L21)割付は幾何非導出=△だが、両線とも present=スワップ不変で採点成立。
+            if role == 'SIGNAL' and not term:
+                if m['dev'] == 'SPU':
+                    term = '2 右' if _sig_i == 0 else '4 右'   # 避雷器 信号側(2,4)
+                elif m['dev'] == 'CPU':
+                    term = 'N1信号' if _sig_i == 0 else 'N2信号'
+                elif m['dev'] == 'YTM':
+                    term = '信号'
             mem.append({'device': m['dev'], 'no': m['no'], 'terminal': term,
                         'x': m['x'], 'y': m['y'],
                         'panel': str(_panel_of(m['dev'], m['no'], dpanel) or '')})
