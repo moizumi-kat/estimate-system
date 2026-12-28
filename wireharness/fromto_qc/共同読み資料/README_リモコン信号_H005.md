@@ -157,3 +157,21 @@ H005のL_CONTROL線を幾何トレース(○=端子接続点[半径5・線は縁
   手本実在辺(中欠用—R-F(P)/L-F(R)—LUG)とだけ一致=偽◎なし。
 - 残4ギャップ: T/U-IN:N1/N2信号×2(採点name_agnosticの役割畳み未credit・出力は主バス併合済で正)、
   MCCB—SPD分離器:E 下×2(SPDアース=別課題)。
+
+---
+
+## 追記 2026-12-28(3): SPD分離器アース=出力は正・残ギャップはname_agnostic測定アーチファクト
+
+茂泉様依頼でSPD分離器—MCCB(E 下)ギャップを精査。結論: **出力(成果物)ではSPD接地は正しく生成済**。
+- 生成(実測): `SPD-分離器{n}:E 下 → SPD-ET-(MCCB) → MCCB/BOX`(_spd_sep_earth)。手本E*バス
+  `SPD分離器{n}:E 下 — SPD-ET:(MCCB)` のバス構造どおり(SPD-ETバーはMCCBのアースバー)。
+- 残2ギャップ(name_agnostic)の原因=**測定側のアーチファクト**(出力欠陥でない):
+  1. **`_spd_sep_alias`(SPD分離器N↔SPDN)がname_agnostic時は無効**(line1748 `if not name_agnostic`・
+     0bc-93退行回避の既定方針)。真値'SPD分離器1'が生成'SPD1'に畳まれず未命中。
+  2. 主回路wireは**1wire=1ネット**(_produce_nets)でチェーン(分離器→バー→MCCB)を1ネットに
+     結合できない。真値はSPD-ET:(MCCB)をMCCBへ畳み1辺(分離器—MCCB直)とみなすため、2ホップ生成と
+     構造的に食い違う。
+- 参考: `TU_ROLE_FOLD=1`(既定OFF)にすると T/U-IN役割畳みでname_agnostic 87→89(T/U-IN×2解消)。
+  既定OFFは退行回避方針のため、全製番回帰検証と茂泉様判断まで有効化しない。
+- ∴ SPD接地は実配線として正しく出力。name_agnostic指標の+2化は 0bc-93方針の見直し(リスク)か
+  採点のSPD-ET解決変更が要るため、安全側で保留(出力は正)。公式 5-26012=87/91。
