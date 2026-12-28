@@ -1198,18 +1198,73 @@ def _term_num_map(draws):
     return out
 
 
+_REMOCON_PINS = None
+
+
+def _remocon_pins():
+    """リモコン機器sym → システム登録pin一覧(terminal_library.json patterns由来・表示専用・1回キャッシュ)。"""
+    global _REMOCON_PINS
+    if _REMOCON_PINS is not None:
+        return _REMOCON_PINS
+    import json as _json
+    import os as _os2
+    m = {}
+    try:
+        p = _os2.path.join(_os2.path.dirname(__file__), 'terminal_library.json')
+        with open(p, encoding='utf-8') as _f:
+            pats = _json.load(_f).get('patterns', {})
+        # T/U-IN は T/U より先に判定(前方一致の包含関係)。
+        _MAP = [('remocon_spu', 'SPU'), ('remocon_cpu', 'CPU'), ('remocon_ytm', 'YTM'),
+                ('remocon_tuin', 'T/U-IN'), ('remocon_tu', 'T/U'),
+                ('remocon_rtr', 'R-TR'), ('remocon_rry', 'R-RY')]
+        for pk, pv in pats.items():
+            for pre, dev in _MAP:
+                if pk.startswith(pre):
+                    pins = pv.get('pins') if isinstance(pv, dict) else None
+                    if pins and dev not in m:
+                        m[dev] = list(pins)
+                    break
+    except Exception:
+        m = {}
+    _REMOCON_PINS = m
+    return m
+
+
+def _remocon_sys_pin(device, terminal):
+    """リモコン機器の手本端子(位置表記含む) → システム登録pin。位置語(上下左右/空白)を除いた芯が
+    pinに一致すればそれ、手本端子自体がpinならそれ、不明ならNone(注記なし=安全)。表示専用。"""
+    pins = _remocon_pins().get(str(device or ''))
+    if not pins:
+        return None
+    t = str(terminal or '').strip()
+    if not t:
+        return None
+    core = re.sub(r'[\s\u3000上下左右]', '', t)   # 位置語/空白(半角・全角)を除く芯
+    for cand in (t, core):
+        if cand and cand in pins:
+            return cand
+    return None
+
+
 def _annot_term(e, term_num):
-    """端点 e の端子表示文字列。line_num 登録機種の位置ラベル端子なら『1上(1)』と端子番号を
-    併記し、それ以外は端子名そのまま(回帰ゼロ)。表示専用=採点/内部の端子値は不変。"""
+    """端点 e の端子表示文字列。(1)リモコン機器=手本位置表記『2 右』にシステムpinを『2 右（2）』で
+    併記(茂泉様確定・位置語入りで芯がpinと違う時のみ付番)。(2)line_num 登録機種=位置ラベルに『1上(1)』。
+    それ以外は端子名そのまま。全て表示専用=採点/内部の端子値は不変(回帰ゼロ)。"""
     from .geometry import norm as _n
     t = e.get('terminal', '') or ''
-    if not term_num or not t:
+    if not t:
         return t
     dev = e.get('device', '') or ''
     no = e.get('no', '') or ''
-    ln = term_num.get(_n(dev + ('-' + no if no else ''))) or term_num.get(_n(dev))
-    if ln and t in ln and f'({ln[t]})' not in t:
-        return '%s(%s)' % (t, ln[t])
+    # (1) リモコン信号機器: 手本（システムpin）併記。手本端子==pin の冗長併記は避け手本のまま。
+    sp = _remocon_sys_pin(dev, t)
+    if sp and sp != t:
+        return '%s（%s）' % (t, sp)
+    # (2) line_num 登録機種(SPD等): 1上(1)
+    if term_num:
+        ln = term_num.get(_n(dev + ('-' + no if no else ''))) or term_num.get(_n(dev))
+        if ln and t in ln and f'({ln[t]})' not in t:
+            return '%s(%s)' % (t, ln[t])
     return t
 
 
