@@ -2247,6 +2247,27 @@ def _capacitor(draw_paths):
     return wires
 
 
+def _remocon_crosspanel(draw_paths):
+    """リモコン信号の盤跨ぎ中欠コネクタ(R-F(P)/L-F(R))が発火する製番か。build_sheetの注入と同条件。
+    発火しない(中欠用のみ/リモコン無し)なら False=アース中欠コネクタも足さない(回帰ゼロ)。表示でなく生成ゲート。"""
+    try:
+        import os as _os3
+        from . import remocon_trace as _rt
+        from . import panel_assign as _pa
+        paths = list(draw_paths or [])
+        if not paths:
+            return False
+        sd = _os3.path.dirname(paths[0])
+        dp = _pa.device_panel(sd) if sd else {}
+        for r in _rt.remocon_rows(paths, dp):
+            for m in r.get('members', []):
+                if m.get('device') in ('R-F(P)', 'L-F(R)'):
+                    return True
+    except Exception:
+        pass
+    return False
+
+
 def _chuketsu(draw_paths):
     """中性線欠相検出(中欠用)ユニットの内部配線を生成する(機器相番号図由来・手本で裏取り済)。
 
@@ -2304,6 +2325,16 @@ def _chuketsu(draw_paths):
         # 中欠用の端子台(TD-02)が無い盤(5-26012): 中欠用は直接LUGへ圧着(手本 中欠用→LUG)。
         wires.append({'from': '中欠用:', 'to': 'LUG:',
                       'circuit': '', 'phase': '', 'confidence': '要確認'})
+        # 【ENアース中欠バス(手本5-26012で裏取り済)】EN12: 中欠用:TB —(白-1)R-F(P)⟷L-F(R)(白-1)— LUG。
+        # 中欠用バスが盤跨ぎ=リモコン信号の中欠コネクタ(R-F(P)/L-F(R))が発火する製番なら、アース側も
+        # 同じ物理コネクタを介す(信号白-3/4/5と同一コネクタの別ピン白-1)。採点は各wire=個別ネットで
+        # dev2netsに載り、手本の実在 中欠用—R-F(P)/L-F(R)—LUG 辺とだけ一致(偽◎なし)。信号コネクタ
+        # 非発火(中欠用のみ/リモコン無し)なら追加せず=回帰ゼロ。ピンは製造任意=device-level照合。
+        if _remocon_crosspanel(draw_paths):
+            wires.append({'from': '中欠用:', 'to': 'R-F(P):',
+                          'circuit': '', 'phase': '', 'confidence': '要確認'})
+            wires.append({'from': 'L-F(R):', 'to': 'LUG:',
+                          'circuit': '', 'phase': '', 'confidence': '要確認'})
         return wires
     for i in range(1, n_dev + 1):
         wires.append({'from': '中欠用:', 'to': f'中欠用-TB{i}:',
