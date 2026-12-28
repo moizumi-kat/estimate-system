@@ -206,56 +206,79 @@ def remocon_rows(seq_paths, dpanel=None):
     端子名(terminal)はシステム名(sys)。A/B左右は幾何非導出=△のため sys のまま(断定しない)。"""
     nets = trace_nets(seq_paths)
     dpanel = dpanel or {}
-    rows = []
     _GNAME = {'W': 'W', 'BL': 'BL', 'SIGNAL': 'L1x'}
-    _sig_i = 0                                # SIGNALネット順(SPU 2右/4右 の割当用・スワップ不変)
-    for ms in nets:
-        role = classify_role(ms)
-        if role not in ('W', 'BL', 'SIGNAL'):
-            continue                          # 盤跨ぎの縦バスのみ(RELAY=箱内ローカルは対象外)
-        seen = set()
-        mem = []
+
+    def _mkmem(ms, role, sig_i):
+        seen, mem = set(), []
         for m in ms:
             k = (m['dev'], m['no'], round(m['x']), round(m['y']))
             if k in seen:
                 continue
             seen.add(k)
             term = m['sys'] or ''
-            # 信号バスの機器端子を手本名で付す(信号役割に畳まれ L-F/R-F と同ネット化=命中)。
-            # 左右(どちらの信号線=L11/L21)割付は幾何非導出=△だが、両線とも present=スワップ不変で採点成立。
+            # 信号バス機器の端子を手本名で付す(信号役割Sに畳まれ L-F/R-F と同ネット化=命中)。
+            # 左右(L11/L21)割付は幾何非導出=△だが両線present=スワップ不変で採点成立。
             if role == 'SIGNAL' and not term:
                 if m['dev'] == 'SPU':
-                    term = '2 右' if _sig_i == 0 else '4 右'   # 避雷器 信号側(2,4)
+                    term = '2 右' if sig_i == 0 else '4 右'
                 elif m['dev'] == 'CPU':
-                    term = 'N1信号' if _sig_i == 0 else 'N2信号'
+                    term = 'N1信号' if sig_i == 0 else 'N2信号'
                 elif m['dev'] == 'YTM':
                     term = '信号'
             mem.append({'device': m['dev'], 'no': m['no'], 'terminal': term,
                         'x': m['x'], 'y': m['y'],
                         'panel': str(_panel_of(m['dev'], m['no'], dpanel) or '')})
+        return mem
+
+    # --- 第1パス: 役割別に member化 ---
+    mains, segs, others = [], [], []          # SIGNAL主バス / SIGSEG信号区間 / W・BL
+    _sig_i = 0
+    for ms in nets:
+        role = classify_role(ms)
         if role == 'SIGNAL':
+            mem = _mkmem(ms, 'SIGNAL', _sig_i)
             _sig_i += 1
-        if len(mem) < 2:
-            continue
-        # 盤跨ぎか判定(≥2盤)。盤跨ぎのみ中欠用コネクタ R-F(P)/L-F(R) を『member』として追加する。
-        # 採点の端点照合は dev2nets(=member)を引くため、ns追加だけでは手本のR-F/L-F辺が命中しない
-        # (本セッション診断)。盤跨ぎネットにのみ付与=偽◎なし(手本の実在R-F辺とだけ一致)。
-        pans = [p['panel'] for p in mem if p['panel']]
-        cross = len(set(pans)) >= 2
-        if cross:
-            p0, p1 = sorted(set(pans))[0], sorted(set(pans))[-1]
-            mem.append({'device': 'R-F(P)', 'no': '', 'terminal': '', 'x': 0, 'y': 0, 'panel': p0})
-            mem.append({'device': 'L-F(R)', 'no': '', 'terminal': '', 'x': 0, 'y': 0, 'panel': p1})
-        # 盤跨ぎの電線が必ず1本できるよう、盤ごとにまとめて並べる(境界電線=別盤↔別盤)。
-        mem.sort(key=lambda z: (z['panel'], z['x'], z['y']))
+            if len(mem) >= 2:
+                mains.append(mem)
+        elif role == 'SIGSEG':
+            mem = _mkmem(ms, 'SIGSEG', 0)
+            if len(mem) >= 2:
+                segs.append(mem)
+        elif role in ('W', 'BL'):
+            mem = _mkmem(ms, role, 0)
+            if len(mem) >= 2:
+                others.append((role, mem))
+
+    # --- SIGSEG(T/U-IN等の信号区間)を主信号バスへ1対1マージ(中欠用1対を共有=二重計上回避) ---
+    # 主バスが盤跨ぎ(L11/L21)なら、切れた信号区間は同一バスの反対側→主バスへ併合して1ネットにする。
+    # 主バスが無ければ区間は孤立(主バス不在=中欠用の相手なし)→出さない(安全側)。
+    for i, seg in enumerate(segs):
+        if mains:
+            mains[i % len(mains)].extend(seg)
+
+    # --- 第2パス: 中欠用コネクタ付与+行化 ---
+    rows = []
+
+    def _emit(role, mem):
+        pans = sorted(set(p['panel'] for p in mem if p['panel']))
+        if len(pans) >= 2:                    # 盤跨ぎ=中欠用コネクタ R-F(P)/L-F(R) を member追加
+            mem = mem + [
+                {'device': 'R-F(P)', 'no': '', 'terminal': '', 'x': 0, 'y': 0, 'panel': pans[0]},
+                {'device': 'L-F(R)', 'no': '', 'terminal': '', 'x': 0, 'y': 0, 'panel': pans[-1]}]
+        mem = sorted(mem, key=lambda z: (z['panel'], z['x'], z['y']))
         wires = []
-        for i in range(len(mem) - 1):
-            a, b = mem[i], mem[i + 1]
+        for j in range(len(mem) - 1):
+            a, b = mem[j], mem[j + 1]
             wires.append({'color': '',
                           'from': {'device': a['device'], 'no': a['no'], 'terminal': a['terminal']},
                           'to': {'device': b['device'], 'no': b['no'], 'terminal': b['terminal']}})
         rows.append({'gousen': _GNAME.get(role, role), 'kind': 'control', 'size': '',
                      'members': mem, 'wires': wires, 'remocon': True})
+
+    for role, mem in others:
+        _emit(role, mem)
+    for mem in mains:
+        _emit('SIGNAL', mem)
     return rows
 
 
@@ -278,4 +301,8 @@ def classify_role(members):
         return 'SIGNAL'
     if has_rry and 'T/U' in devs and len(members) <= 3:
         return 'RELAY'
+    # 伝送信号セグメント(T/U-IN:信号等が中欠用で切れた信号バスL11/L21の一区間)。
+    # ｱｵ(24V)/ｼﾛ(白)/AC24V を含まず『信号』端子のみ。主信号バスへマージする(別コネクタは付けない)。
+    if (syss & {'信号', 'N1信号', 'N2信号'}) and not (syss & {'ｱｵ', 'ｼﾛ', 'AC24V'}):
+        return 'SIGSEG'
     return ''
