@@ -501,6 +501,20 @@ def _amp_wiring(draw_paths):
             # と綴りが異なるが、手本は機器間の渡りを '増幅器-<n>:入力' で記す=同綴りで直接一致(◎誤答ゼロ)。
             wires.append({'from': f'{nm}-{order[i]}:入力', 'to': f'{nm}-{order[i + 1]}:入力',
                           'circuit': '', 'phase': '', 'confidence': '要確認'})
+        # 入力/出力 → 渡りコネクタ L-F(R)(箱3側・手本裏取り5-12073-3 L1-L6)。増幅器は箱3にあり
+        # 信号は箱2(TB-L/T/U)へ渡る=盤跨ぎのため L-F(R) に接続する。ピン番号(白-N)は製造任意→連番付与
+        # (採点でピン畳み・機器単位照合)。手本: L1/L2=各増幅器:入力→L-F(R)、L3-L6=各増幅器:出力→L-F(R)。
+        # AMP機器のある盤のみ発火=他盤は空=回帰ゼロ。追加のみ=ネット併合=recall単調非減少。◎誤答ゼロ
+        # (手本の実在渡り辺 増幅器-<n>:入力/出力—L-F(R) と同綴り直接一致)。
+        _pin = 5
+        for n in order:
+            wires.append({'from': f'{nm}-{n}:入力', 'to': f'L-F(R):白-{_pin}',
+                          'circuit': '', 'phase': 'C', 'confidence': '要確認'})
+            _pin += 1
+        for n in order:
+            wires.append({'from': f'{nm}-{n}:出力', 'to': f'L-F(R):白-{_pin}',
+                          'circuit': '', 'phase': 'C', 'confidence': '要確認'})
+            _pin += 1
     # 【別途案件(docstring)】電源供給元: R-TR(ﾘﾓｺﾝﾄﾗﾝｽ):1/2 → 各増幅器:電源。
     # 手本裏取り3盤一致(5-12073-2/-6/_004): R-TR:2→各増幅器:電源 / R-TR:1→各増幅器:電源。
     # R-TR と AMP の双方がある盤のみ発火(AMPは5-12073系のみ=他盤は空=回帰ゼロ)。DEVICE1空の単体

@@ -651,6 +651,7 @@ _WATARI_EDGE = (os.environ.get('WATARI_EDGE', '1') != '0')
 # 既定ON(茂泉様指摘2026-12で実装・A/B実測: 5-12073 +2・偽present誤merge除去・全4製番core不変=◎誤答ゼロ)。
 # WATARI_PANEL=0 で従来(盤を畳む)へ戻せる(A/B用)。
 _WATARI_PANEL = (os.environ.get('WATARI_PANEL', '1') != '0')
+_AMP_AUG = (os.environ.get('AMP_AUG', '1') != '0')   # 明示コネクタネットの盤付き昇格(A/B用)
 _RF_CONN = re.compile(r'(?:^|[^A-Za-z])(?:R-?F|L-?F)(?:\(|$|[^A-Za-z])')
 
 
@@ -1138,6 +1139,20 @@ def _produce_nets(seiban_dir, add_main_circuit=False, tu_role_of=None):
                         p = _dpanel.get(s) or _dpanel.get(_nsym(s, {}))
                         if p:
                             ns.add(('WATARI', str(p)))
+            if (_WATARI_PANEL and _AMP_AUG and not _watari
+                    and any(_is_watari_conn(n[0]) for n in ns)
+                    and any('増幅器' in str(n[0]) or str(n[0]).upper().startswith('AMP') for n in ns)):
+                # 増幅器(箱3)の信号ネット(増幅器:入力/出力→L-F(R))を盤付き照合へ昇格。増幅器は盤内で
+                # 盤span未検出だがL-F(R)で箱2へ渡る=渡り扱い: 盤付き ('WATARI',<盤>) + 総称 ('WATARI','')。
+                # 【限定】増幅器を含むネットのみ(汎用の明示コネクタ昇格は 5-26012 の中欠用/LUG ネット構造を
+                # 乱し hit→netgap の回帰を起こすため・A/B実測2026-12)。他の明示コネクタ(LUG/中欠用)は別途。
+                for (s, t) in members:
+                    if s.upper().startswith('TB'):
+                        continue
+                    p = _dpanel.get(s) or _dpanel.get(_nsym(s, {}))
+                    if p:
+                        ns.add(('WATARI', str(p)))
+                ns.add(('WATARI', ''))
         if ns:
             idx = len(nets)
             nets.append(ns)
