@@ -645,6 +645,12 @@ _WATARI_TB_GATE = (os.environ.get('WATARI_TB_GATE', '0') != '0')
 # 機器→TB→機器(TB経由)は非コネクタと正しく除外し、別分岐のTBが同ネットに居るだけの偽陰性を避ける。
 # WATARI_EDGE=0 で従来の net-level 判定(_WATARI_TB_GATE併用)へ切替=A/B用。
 _WATARI_EDGE = (os.environ.get('WATARI_EDGE', '1') != '0')
+# 【盤付き渡り照合】R-F(P)/L-F(R)は盤ごとに別物(茂泉様指摘2026-12: 同じ白-Nでも盤で別)。
+# ONで、渡りネットに盤付きノード ('WATARI',<盤>) を付け、手本の渡り辺は相手機器の盤で照合する。
+# 盤不明の機器(中欠用/LUG等)は ('WATARI','') 総称fallbackで従来どおり(回帰ゼロ)。
+# 既定ON(茂泉様指摘2026-12で実装・A/B実測: 5-12073 +2・偽present誤merge除去・全4製番core不変=◎誤答ゼロ)。
+# WATARI_PANEL=0 で従来(盤を畳む)へ戻せる(A/B用)。
+_WATARI_PANEL = (os.environ.get('WATARI_PANEL', '1') != '0')
 _RF_CONN = re.compile(r'(?:^|[^A-Za-z])(?:R-?F|L-?F)(?:\(|$|[^A-Za-z])')
 
 
@@ -1123,6 +1129,15 @@ def _produce_nets(seiban_dir, add_main_circuit=False, tu_role_of=None):
             if _watari:
                 ns.add(_RF_P)
                 ns.add(_LF_R)
+                if _WATARI_PANEL:
+                    # 盤付き(追加): ネット内の非TB機器の盤ごとに ('WATARI',<盤>) を付ける。
+                    # generic _RF_P/_LF_R は残す(他コードの dev2nets 参照の副作用回避)。
+                    for (s, t) in members:
+                        if s.upper().startswith('TB'):
+                            continue
+                        p = _dpanel.get(s) or _dpanel.get(_nsym(s, {}))
+                        if p:
+                            ns.add(('WATARI', str(p)))
         if ns:
             idx = len(nets)
             nets.append(ns)
@@ -1270,6 +1285,22 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
     nets, node2net, prod_syms, dev2nets, dev52_auxno, dev52_auxnc, tu_role_nets = _produce_nets(
         seiban_dir, add_main_circuit=add_main_circuit, tu_role_of=_TU_ROLE_OF)
     _pfull = [(cp, dv) for (cp, dv) in _parts_full(seiban_dir) if dv in dev2nets]  # 部分一致別名(略称)用・生成済のみ
+    # 盤付き渡り照合用: 機器→盤(内部配置図の板金箱)。手本の渡り辺の相手機器から盤を引いて照合する。
+    _dpanel_sc = {}
+    if _WATARI_PANEL:
+        try:
+            from . import panel_assign as _pa_sc
+            _dpanel_sc = _pa_sc.device_panel(seiban_dir)
+        except Exception:
+            _dpanel_sc = {}
+
+    def _watari_panel_nets(other_dev):
+        """渡りコネクタ端点を、相手機器の盤で解決してシステムの渡りネット(idx集合)を引く。
+        盤不明の機器は ('WATARI','') 総称fallbackで従来どおり畳む(回帰ゼロ)。"""
+        p = str(_dpanel_sc.get(other_dev) or _dpanel_sc.get(_nsym(other_dev, {})) or '')
+        if p:
+            return set(node2net.get(('WATARI', p), set()))   # 盤既知=その盤の渡りネットのみ(絞る)
+        return set(node2net.get(('WATARI', ''), set()))      # 盤不明=総称(全渡りネット・従来畳み)
 
     # 中継端子台透過(F<<=集合表示灯裏端子/TB=中継・集約端子台)。手本の中継ノードに繋がる機器集合。
     # 同じ中継ノード=1電気ノードなので、そこに繋がる機器は本来すべて同一ネット。色/台番号は手本踏襲。
@@ -1758,8 +1789,14 @@ def score_production_net(seiban_dir, dev_level=False, add_main_circuit=True, nam
                                        or _is_watari_conn(ra) or _is_watari_conn(rb))
             if _is_w:
                 tot_w += 1
-            xnets = ep_nets(na, a['term'], nb)
-            ynets = ep_nets(nb, b['term'], na)
+            if _WATARI_PANEL and _is_watari_conn(na) and not _is_watari_conn(nb):
+                xnets = _watari_panel_nets(nb)         # 渡りコネクタ端=相手機器の盤で照合
+            else:
+                xnets = ep_nets(na, a['term'], nb)
+            if _WATARI_PANEL and _is_watari_conn(nb) and not _is_watari_conn(na):
+                ynets = _watari_panel_nets(na)
+            else:
+                ynets = ep_nets(nb, b['term'], na)
             if xnets and ynets:
                 present += 1
                 if _is_w:
