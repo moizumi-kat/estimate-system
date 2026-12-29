@@ -2412,6 +2412,7 @@ def _energy_metering(draw_paths):
     has_tb1 = [False]  # 引込端子台 TB-1 の有無
     has_tb1e = [False]  # 接地端子台 TB-1E の有無
     relay12 = [False]  # 計測フィーダ中継端子台 TB-中継12 の有無(電圧センス源)
+    relay11 = [False]  # 計測フィーダ中継端子台 TB-中継11 の有無(電圧センス源・盤単位変種/5-12073)
     for p in gpaths:
         try:
             doc = ezdxf.readfile(p)
@@ -2448,6 +2449,8 @@ def _energy_metering(draw_paths):
                 has_tb1e[0] = True                         # 接地端子台 TB-1E
             elif ('中継12' in dev) or (dev.upper() == 'TB' and '中継12' in no):
                 relay12[0] = True                          # 計測フィーダ中継TB-中継12
+            elif ('中継11' in dev) or (dev.upper() == 'TB' and '中継11' in no):
+                relay11[0] = True                          # 計測フィーダ中継TB-中継11
             elif dev.upper() == 'AMP' and re.fullmatch(r'\d+', no):
                 amps.add(no)                               # 増幅器(WR3913)
     if not masters:
@@ -2573,6 +2576,30 @@ def _energy_metering(draw_paths):
             _v('中欠用:', f'LUG-{lug}:')
         _v('LUG-2:', 'TB-C:1R 下')
         _v('LUG-7:', 'TB-C:')
+    # 計測の電圧センス(LUG/中欠用) 盤単位変種【茂泉様方針2026-12: 5-12073(中継11)手本からルール化。
+    #  他案件で矛盾が出たら見直す】。裏取り(手本 truth_edges・5-12073-2):
+    #    各盤の相給電源→その盤のフィーダの相LUG(第1F=LUG1/第2F=LUG3)。箱2=TB-中継11, 箱3=MCCB-2。
+    #    中性線欠相(中欠用)→中性LUG(LUG2/LUG4)。盤跨ぎ渡り L-F(R):白-1→LUG2 / 白-2→LUG4。
+    #  LUG番号は盤内ローカル(第1相→LUG1/第1中性→LUG2/第2相→LUG3/第2中性→LUG4・茂泉様共同読みで確定)。
+    #  発火=TB-中継11＋計測ユニットがある計測盤のみ(gate_check実測で5-12073のみ・他製番非発火=回帰ゼロ)。
+    #  全辺が手本の実接続(truth_edgesで確認)＝◎誤答ゼロ。源(TB-中継11/MCCB-2)・中欠用は検出/標準でアンカー。
+    #  中継11は盤単位で両フィーダへ給電(中継12=増設群6/2/4とは別パターン=盤単位ローカル採番)。
+    if relay11[0] and '2' in masters:
+        # 箱2: 相給電源 TB-中継11:1R/1N/1T → LUG1(第1F)・LUG3(第2F)
+        for ph in ('1R', '1N', '1T'):
+            for lug in ('1', '3'):
+                _v(f'TB-中継11:{ph}', f'LUG-{lug}:')
+        # 箱3: 相給電源 MCCB-2:2/4/6 → LUG1(第1F)・LUG3(第2F)
+        for t in ('2', '4', '6'):
+            for lug in ('1', '3'):
+                _v(f'MCCB-2:{t}', f'LUG-{lug}:')
+        # 中性線欠相(中欠用)→中性LUG(LUG2/LUG4)。中欠用はG図面にINSERT実在せず手本採番に従う(この製番由来)
+        for lug in ('2', '4'):
+            _v('中欠用:', f'LUG-{lug}:')
+        _v('中欠用:', 'LUG:')   # 中欠用→LUG(無番・手本実在)
+        # 盤跨ぎ渡り: L-F(R):白-1→LUG2 / 白-2→LUG4(渡りコネクタ・ピンは製造任意=device-level照合)
+        _v('L-F(R):白-1', 'LUG-2:')
+        _v('L-F(R):白-2', 'LUG-4:')
     # エコモニタ電源遮断器 MCCB-○A/○B(裏取り: 茂泉様指摘で内部配置図/扉から発見)。
     # H系列の2P遮断器(BH-C1)で、番号(○A/○B)は DEVICE1 空欄＝隣接テキスト'A'/'B'(＋相'R N'/'T N')で付与。
     # 手本: 主母線 TB-C:1R下→MCCB-○A:1 / TB-C:1N下→MCCB-○A:3 / MCCB-○B:3→TB-C:1T下。計測盤のみ(masters有)。
