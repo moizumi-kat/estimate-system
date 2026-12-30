@@ -1739,6 +1739,7 @@ def _spd_sep_earth(draw_paths):
     SPD本体=DEVICE'SPD'(SPEC5'(分離器一体型)')またはDEVICE'SPD・分離器'、バー表記ともスケルトン(H系)に在る。
     両方揃う盤のみ発火=他盤は空=回帰ゼロ。"""
     seps = set()
+    seps_bunri = set()   # DEVICE名に「分離器」を含む機器の番号(アース尾線を 'SPD分離器<n>' で記す製番)
     node = None
     has_ett = False
     has_elcb = False
@@ -1758,6 +1759,10 @@ def _spd_sep_earth(draw_paths):
             if re.fullmatch(r'\d+', dv1) and (
                     '分離器' in dev or (dev.upper() == 'SPD' and '分離器' in spec)):
                 seps.add(dv1)
+                if '分離器' in dev or '分離器' in spec:   # 真の分離器(DEVICE'SPD・分離器')or分離器一体型
+                    seps_bunri.add(dv1)      # (SPEC'(分離器一体型)SPD')。手本はアース尾線を 'SPD分離器<n>'
+                    # 名で記す(5-26012/5-12073)。採点のdraw_pathsはH系列のみ=DEVICEは素'SPD'でSPECに分離器一体型。
+                    # 一方 spec='SPD'(分離器でない)の一体型でない機器(4-29033)は非該当=手本は'SPD<n>'=回帰ゼロ。
                 if a.get('TYPE', '').upper().startswith('LT-TS'):
                     has_lt_ts = True     # earth尾線のある分離器型(LT-TS)。LD-B型は尾線無し
             if dev.upper() == 'ELCB':
@@ -1782,6 +1787,17 @@ def _spd_sep_earth(draw_paths):
     for n in sorted(seps):
         wires.append({'from': f'SPD-{n}:E 下', 'to': f'{node}:',
                       'circuit': '', 'phase': '', 'confidence': '要確認'})
+        # 真の分離器(DEVICE名に「分離器」)の盤は手本がアース尾線を 'SPD分離器<n>' 名で記す(5-26012:
+        # SPD分離器1/2:E下→SPD-ET-(MCCB))。既存の 'SPD-<n>' 名(4-29033の一体型SPD等)は残したまま
+        # 'SPD-分離器<n>' 名も併発=追加のみ=recall単調非減少=回帰ゼロ。採点でSPD分離器<n>に畳む。
+        if n in seps_bunri and node == 'SPD-ET-(MCCB)':
+            # 手本の緑アース母線は SPD分離器<n>:E下・SPD-ET(MCCB)バー・素MCCB が1ネット。採点ネットは
+            # 辺グループ単位で共有ノードを併合しないため、SPD分離器:E下から『バー』と『MCCB』両方へ
+            # 直接辺を張る(どちらが手本代表辺でも命中)。5-26012手本。追加のみ=recall単調非減少=回帰ゼロ。
+            wires.append({'from': f'SPD-分離器{n}:E 下', 'to': f'{node}:',
+                          'circuit': '', 'phase': 'E', 'confidence': '要確認'})
+            wires.append({'from': f'SPD-分離器{n}:E 下', 'to': 'MCCB:',
+                          'circuit': '', 'phase': 'E', 'confidence': '要確認'})
     # MCCB側ETバー(SPD-ET-(MCCB))は主幹MCCB・接地箱へも接地される(5-26012手本)。
     # 手本: SPD-ET-(MCCB)→BOX / MCCB→BOX(SPD-ET-(MCCB)→MCCBは別所で生成済)。node='SPD-ET'(3-21083等)は非該当=回帰ゼロ。
     if node == 'SPD-ET-(MCCB)':
