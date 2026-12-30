@@ -791,6 +791,37 @@ def _remocon_signal_wiring(draw_paths):
     return wires
 
 
+def _tuin_crosspanel(draw_paths):
+    """T/U-IN(伝送入力ユニット)の2線伝送信号(N1信号/N2信号)→渡りコネクタ L-F(R) を生成する(手本裏取り
+    5-26012・号線L11/L21)。T/U-INは箱2にあり、2線伝送信号が渡りコネクタ白-4(N1)/白-5(N2)で箱1↔箱3へ
+    渡る(手本 L11: L-F(R)白-4↔T/U-IN1/2:N1信号 / L21: 白-5↔:N2信号)。SPUバス全体(_remocon_signal_wiring)は
+    crossover未発火で無効化中だが、本生成はT/U-IN↔L-F(R)の『渡り辺のみ』に限定(ピンは製造任意=device-level
+    照合)。T/U-IN機器のある盤のみ発火(=5-26012のみ・他製番はT/U-IN無し=空=回帰ゼロ)。○=要確認(◎誤答ゼロ)。
+    追加のみ=ネット併合=recall単調非減少。"""
+    tuin = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '') == 'T/U-IN':
+                tuin.add(str(a.get('DEVICE1', '')).strip())
+    if not tuin:
+        return []
+    wires = []
+    for n in sorted(tuin):
+        sym = ('T/U-IN-' + n) if n else 'T/U-IN'
+        wires.append({'from': f'{sym}:N1信号', 'to': 'L-F(R):白-4',
+                      'circuit': '', 'phase': '', 'confidence': '要確認'})
+        wires.append({'from': f'{sym}:N2信号', 'to': 'L-F(R):白-5',
+                      'circuit': '', 'phase': '', 'confidence': '要確認'})
+    return wires
+
+
 def _fan_earth(draw_paths):
     """換気扇(DEVICE=FAN)の接地 FAN-<n>:E → BOX(盤の接地箱) を生成する。
     換気扇は接地端子(E)を持ち、盤の筐体接地箱へ落ちる(標準・手本裏取り: 5-29026 FAN-1:E→BOX /
@@ -2986,6 +3017,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_transmit_unit_earth(draw_paths))
     wires.extend(_transmit_bus_wiring(draw_paths))
     # _remocon_signal_wiring は connector_crossover 未発火＋build_sheet部分ネット分断で退行(調査中・未配線)。
+    # ただしT/U-IN(伝送入力ユニット)の2線信号→渡りコネクタL-F(R)の渡り辺のみは限定生成(下記・5-26012)。
+    wires.extend(_tuin_crosspanel(draw_paths))
     # 一括警報母線(集合故障)の86X接点並列バス。母線(横並び86X≥5)のある盤のみ発火=回帰ゼロ。
     wires.extend(_collective_fault_bus(draw_paths))
     # 一括警報TB方式(専用警報端子台)の盤: 指定回路のAL遮断器アラームを1集合警報ネットへ束ねる。
