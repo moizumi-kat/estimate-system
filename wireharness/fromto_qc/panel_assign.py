@@ -88,6 +88,24 @@ def _sym_of(d):
     return dev + no
 
 
+# 盤帰属は機器本体のINSERTから取る(茂泉様確定2026-12)。分配表の行(回路番号・L2/L3/L4
+# ラベル付)と接点の参照記号(CMNTに『接点』かつ購入CODE無し)は機器実体でないので盤識別に
+# 使わない=本体優先。同じsymに本体と非本体が在れば本体の面を採る。本体が無いsym(純分岐等)
+# は従来どおり非本体から継承=帰属を落とさない。PANEL_BODY_FIRST=0 で旧挙動(出現順先勝ち)。
+_PANEL_BODY_FIRST = (os.environ.get('PANEL_BODY_FIRST', '1') != '0')
+
+
+def _is_body(d):
+    """INSERT属性が機器本体を表すか。分配表の行(回路番号・L2/L3/L4)と接点の参照記号
+    (CMNTに『接点』かつ購入CODE無し)はFalse(盤識別に使わない)。他はTrue。"""
+    if any(d.get(k) for k in ('L2', 'L3', 'L4')):
+        return False
+    cm = (d.get('CMNTJ1') or '') + (d.get('CMNTJ') or '')
+    if '接点' in cm and not d.get('CODE'):
+        return False
+    return True
+
+
 def _layout_devices(path):
     """配置図1枚の INSERT → {sym: (x,y)}。最初の出現を採る。sym は _sym_of(操作SWは入/切)。"""
     out = {}
@@ -336,13 +354,17 @@ def device_panel(seiban_dir):
         # 【8サブ面モデル】配置図で面(箱N/扉N)が確定済み。スキマティックのみに在る機器は、
         # 同一シート上の最寄り『配置済み機器』の面を継承(TB等・面確定済みのものを基準)。
         placed = model['placed']
+        # 全シートの未確定機器を本体/非本体フラグ付きで収集し、本体を先に確定する
+        # (同じsymに本体<箱3の主幹>と非本体<箱1の分岐回路番号/接点参照>が在る衝突で、
+        #  本体の面を採る。本体の無いsymは非本体から継承=帰属を落とさない)。
+        pending = []      # (is_body, sym, fid)  nearest-anchorで解決済みの面
         for p in _schem_paths(seiban_dir):
             try:
                 doc = ezdxf.readfile(p)
             except Exception:
                 continue
             anchor = []       # (x, y, fid)  面確定済み機器の位置
-            devpos = []       # (sym, x, y)  未確定機器
+            devpos = []       # (sym, x, y, is_body)  未確定機器
             for ins in doc.modelspace().query('INSERT'):
                 if not ins.attribs:
                     continue
@@ -358,14 +380,18 @@ def device_panel(seiban_dir):
                 if sym in placed:
                     anchor.append((x, y, placed[sym]))
                 else:
-                    devpos.append((sym, x, y))
+                    devpos.append((sym, x, y, _is_body(d)))
             if not anchor:
                 continue
-            for sym, x, y in devpos:
-                if sym in out:
-                    continue
+            for sym, x, y, is_body in devpos:
                 best = min(anchor, key=lambda t: (t[0] - x) ** 2 + (t[1] - y) ** 2)
-                out[sym] = best[2]
+                pending.append((is_body, sym, best[2]))
+        # 本体を先に(安定ソート: 本体=0,非本体=1)。PANEL_BODY_FIRST=0 で旧挙動(出現順)。
+        order = sorted(pending, key=lambda t: 0 if t[0] else 1) if _PANEL_BODY_FIRST else pending
+        for is_body, sym, fid in order:
+            if sym in out:
+                continue
+            out[sym] = fid
         return _apply_outline_door(out, model['placed'])
     # 配置図に実在する盤のみ有効(TB51 等=端子台番号で盤でない盤桁を弾く=◎誤答ゼロ)。
     valid = set(str(c) for c in model['placed'].values()) or None
