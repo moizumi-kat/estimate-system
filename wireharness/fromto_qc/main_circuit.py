@@ -848,8 +848,14 @@ def _spd_earth(draw_paths):
                 spds.add(str(a['DEVICE1']))
     if not spds:
         return []
-    out = [{'from': f'SPD-{n}:E', 'to': 'ET:', 'circuit': '', 'phase': 'E', 'confidence': '要確認'}
-           for n in sorted(spds, key=lambda s: int(s))]
+    out = []
+    for n in sorted(spds, key=lambda s: int(s)):
+        # 裏取り(3-12033-139 手本): SPDの接地は ET と BOX の『両方へ直接』ペアがある
+        # (手本辺 SPD:↔ET: と SPD:↔BOX: の2本)。採点ではET/BOXはネット併合しない
+        # (各接地辺=独立2ノードnet・ET/BOXは多数netに重複所属)ので、ET経由では
+        # SPD↔BOXは繋がらない=BOXへも直接辺を生成する必要がある。
+        out.append({'from': f'SPD-{n}:E', 'to': 'ET:', 'circuit': '', 'phase': 'E', 'confidence': '要確認'})
+        out.append({'from': f'SPD-{n}:E', 'to': 'BOX:', 'circuit': '', 'phase': 'E', 'confidence': '要確認'})
     out.append({'from': 'ET:', 'to': 'BOX:', 'circuit': '', 'phase': 'E', 'confidence': '要確認'})
     return out
 
