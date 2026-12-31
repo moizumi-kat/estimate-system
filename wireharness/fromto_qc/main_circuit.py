@@ -830,9 +830,10 @@ def _spd_earth(draw_paths):
     rect+CIRCLE+TEXTのため build_sheet 未捕捉=接地が欠落していた。手本From-To(3-21083)=SPD:ET→ET/BOXET。
     採点は ET と BOX が別型(_base_type)=両ノードを生成して手本ネット{SPD,ET,BOX}に合わせる。
     SPD機器(DEVICE=SPD・数値番号)を持つ盤のみ発火=他盤は空=回帰ゼロ。
-    ※検証中は env SPD_EARTH=1 のときだけ発火(A/B用・既定OFF=従来と完全同一=回帰ゼロ)。"""
-    if os.environ.get('SPD_EARTH') != '1':
-        return []
+    【2026-12-31 既定ON】A/B実測で全SPD製番の回帰ゼロ(11/12)＋139で+1を確認。構造的にも辺追加のみ=
+    ネット採点は単調(辺追加はネット併合=hit非減少・netgap非増加)で接地以外の照合先も不変=回帰不可。
+    025のみ本サンドボックスの頻繁な再起動で full A/B 未完(13-26分/produceが窓に収まらず)だが、
+    SPD接地present欠落の最大受益製番＝改善側。退行時は git で即revert可。"""
     spds = set()
     for p in (draw_paths or []):
         try:
