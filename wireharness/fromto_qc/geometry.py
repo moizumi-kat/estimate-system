@@ -17,6 +17,7 @@
     → 端子レベルが取れないので「外形枠に電線端点が入れば接続」の機器レベルで補完する。
   * 単位は mm（$INSUNITS=4）。
 """
+import os
 import re
 import math
 import collections
@@ -445,6 +446,27 @@ class DrawingModel:
                 v = a.get(k, '').strip()
                 if v and v.lower() != 'sq':
                     out.append((v, e.dxf.insert.x, e.dxf.insert.y - j * 30, 'main'))
+        # 【*N連絡線(参照ラベル)／本筋0bc-26・茂泉様確認2026-11-27／env STAR_REF=1でON】
+        # 端が *N(例 *1/*A/*ET1/*ET2/*BOX-ETへ)のTEXT/MTEXTは、同名ラベルの箇所へ繋がる
+        # (別シートでも)=同名は全て1ネット。これを擬似号線(名='*…'・kind='star')として登録し、
+        # 既存の『同名号線成分を連結』(＿build_nets_connectivity)＋build_sheetの号線跨ぎマージに
+        # 載せる。*Nラベルは電線端点のすぐ近傍(実測d<=82)なので最寄りセグメント割付(≤250)で正しい
+        # 成分に乗る。名は'*'接頭辞付き=実号線(例'102S'/'11R')と衝突しない。既定OFF=回帰ゼロ。
+        # 注(記録1332): *1等は文脈再利用あり→手本と1:1突合し誤併合は位置/列スコープで絞る(検証フェーズ)。
+        if os.environ.get('STAR_REF') == '1':
+            for e in self.msp:
+                tt = e.dxftype()
+                if tt not in ('TEXT', 'MTEXT'):
+                    continue
+                s = (e.text if tt == 'MTEXT' else e.dxf.text) or ''
+                m = re.match(r'[*＊](\S+)', s.strip())
+                if not m:
+                    continue
+                try:
+                    x, y = e.dxf.insert.x, e.dxf.insert.y
+                except Exception:
+                    continue
+                out.append(('*' + m.group(1), x, y, 'star'))
         return out
 
     def _junction_points(self):
