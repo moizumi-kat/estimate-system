@@ -10,6 +10,7 @@
 を生成する。相は tb_phase(TERMINAL属性＋太物判定)に従う(太物回路はEのみ)。
 制御配線は edge_trace(実配線トレース)で別途取得し、本生成分と併せて From-To とする。
 """
+import os
 import re
 import collections
 import ezdxf
@@ -820,6 +821,36 @@ def _tuin_crosspanel(draw_paths):
         wires.append({'from': f'{sym}:N2信号', 'to': 'L-F(R):白-5',
                       'circuit': '', 'phase': '', 'confidence': '要確認'})
     return wires
+
+
+def _spd_earth(draw_paths):
+    """SPD(避雷器)の接地 SPD-<n>:E → ET(ET端子台) → BOX(接地箱) を生成する。
+    共同読み裏取り(2026-12-31 3-21083 H001): SPDは『SPD用ET端子』端子台(縦rect+CIRCLE端子・端子名
+    *ET1/*ET2/*BOX-ETへ)へ IV5.5sq で接地を落とし、端子台が BOX 接地へ束ねる。端子台は機器INSERTでなく
+    rect+CIRCLE+TEXTのため build_sheet 未捕捉=接地が欠落していた。手本From-To(3-21083)=SPD:ET→ET/BOXET。
+    採点は ET と BOX が別型(_base_type)=両ノードを生成して手本ネット{SPD,ET,BOX}に合わせる。
+    SPD機器(DEVICE=SPD・数値番号)を持つ盤のみ発火=他盤は空=回帰ゼロ。
+    ※検証中は env SPD_EARTH=1 のときだけ発火(A/B用・既定OFF=従来と完全同一=回帰ゼロ)。"""
+    if os.environ.get('SPD_EARTH') != '1':
+        return []
+    spds = set()
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            if a.get('DEVICE', '').upper() == 'SPD' and re.fullmatch(r'\d+', str(a.get('DEVICE1', ''))):
+                spds.add(str(a['DEVICE1']))
+    if not spds:
+        return []
+    out = [{'from': f'SPD-{n}:E', 'to': 'ET:', 'circuit': '', 'phase': 'E', 'confidence': '要確認'}
+           for n in sorted(spds, key=lambda s: int(s))]
+    out.append({'from': 'ET:', 'to': 'BOX:', 'circuit': '', 'phase': 'E', 'confidence': '要確認'})
+    return out
 
 
 def _fan_earth(draw_paths):
@@ -3003,6 +3034,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_generator_group_bus(draw_paths))
     # 換気扇の接地 FAN-<n>:E→BOX。FAN機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_fan_earth(draw_paths))
+    # SPD(避雷器)の接地 SPD-<n>:E→ET(ET端子台)→BOX。SPDを持つ盤のみ発火=他盤は空=回帰ゼロ。
+    wires.extend(_spd_earth(draw_paths))
     # エネルギー計測ユニット(EMU4系)の標準計装配線。計測ユニットを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_emu_wiring(draw_paths))
     # インバータ(東芝INV)駆動の標準主回路配線。INV機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
