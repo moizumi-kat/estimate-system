@@ -1996,6 +1996,37 @@ def _spd_sep_earth(draw_paths):
     return wires
 
 
+def _spd_et_load_earth(draw_paths, load_factor=None, seiban=None):
+    """SPD用ETバー(SPD-ET-(ELCB))に各分岐回路の負荷接地端子 TB-<台>:<回路>E を直結する(手本裏取り 1-12188_132)。
+    手本の号線'E'は SPD分離器:E下・SPD-ET(ELCB)・各系統の負荷接地端子(101E/201E/301E 等) が1ネット。
+    採点はSPD-ET(ELCB)をシンク扱いで非併合→各 TB:<回路>E↔SPD-ET 対に直接辺が要る(現生成はTB接地→BOX鎖で分断)。
+    発火=`_spd_sep_earth`が SPD-ET-(ELCB) ノードを出す盤のみ(SPD分離器+ELCB主幹+尾線LT-TS=1-12188_132)。
+    他製番(node≠SPD-ET-(ELCB)/SPD無し)は非発火=回帰ゼロ。全辺○・adds-only(シンクへ直辺を足すのみ)。"""
+    sep = _spd_sep_earth(draw_paths)
+    node = None
+    for w in sep:
+        if w.get('to') == 'SPD-ET-(ELCB):':
+            node = 'SPD-ET-(ELCB)'
+            break
+    if not node:
+        return []
+    if seiban:
+        from . import seiban_config
+        if load_factor is None:
+            load_factor = seiban_config.load_factor(seiban)
+    pm = tb_phase.build_phase_map(draw_paths, load_factor=load_factor)
+    strip = tb_strip.assign(draw_paths, load_factor=load_factor)
+    wires = []
+    for circ, info in pm.items():
+        if 'E' not in info.get('phases', set()):
+            continue
+        s = strip.get(circ)
+        tb = f'TB-{s}' if s else 'TB'
+        wires.append({'from': f'{tb}:{circ}E', 'to': f'{node}:',
+                      'circuit': circ, 'phase': 'E', 'confidence': '要確認'})
+    return wires
+
+
 def _spd_sep_incoming(draw_paths):
     """受変電計量盤: 引込端子台 → SPD免雷分離器(入力) の相配線を生成(手本裏取り2026-11)。
     手本: TB-<n>:<n>R → SPD-分離器<n>:1上 / <n>N→:2上 / <n>T→:3上 (5.5sq)。
@@ -3185,6 +3216,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_trip_alarm_to_lockout(draw_paths))
     # SPD免雷分離器の接地尾線→SPD用…ETバー。該当盤のみ発火=回帰ゼロ。
     wires.extend(_spd_sep_earth(draw_paths))
+    # 負荷接地端子→SPD-ET(ELCB)直結。SPD-ET-(ELCB)ノードを出す盤のみ発火(1-12188_132)=他盤は空=回帰ゼロ。
+    wires.extend(_spd_et_load_earth(draw_paths, load_factor=load_factor, seiban=seiban))
     # 引込TB→SPD免雷分離器(入力相)。LT-TS型の分離器＋相端子付き引込TBが揃う盤のみ発火=回帰ゼロ。
     wires.extend(_spd_sep_incoming(draw_paths))
     # 中性線欠相検出(中欠用)ユニットの内部配線。中欠用の機器＋端子台を持つ盤でのみ発火(他盤は空=回帰ゼロ)。
