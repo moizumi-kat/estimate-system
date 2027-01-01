@@ -880,6 +880,54 @@ def _fan_earth(draw_paths):
             for n in sorted(fans, key=lambda s: int(s))]
 
 
+def _fan_motor_circuit(draw_paths):
+    """盤用換気扇(FAN)の主回路(分岐遮断器→熱動継電器TH→扇)の From-To を生成する。
+    手本裏取り(5-29026/5-26002 の実From-To・全3製番で共通パターン確認・2027-01 自律作業):
+      MCCB-<m>:2 → TH-<n>:CM 下   (R相→熱動入力・手本号線RF1)
+      TH-<n>:CL 下 → FAN-<n>:      (熱動出力→扇・手本号線FAN1)
+      MCCB-<m>:4 → FAN-<n>:        (S相→扇直結・手本号線SF1)
+    FANとTHは同番号<n>で対(5-29026=1/1, 5-26002=1/1, 1-12188_133=305/305)。扇は単相200V(2極)なので
+    給電遮断器<m>は2極の分岐MCCB。【breaker導出】ELCBと番号重複しない3桁MCCBの最大番号(5-29026→104,
+    5-26002→110 で手本一致。最大=補機は最終分岐の社内慣行)。
+    【安全ゲート】INV(インバータ)のある盤は扇がインバータ駆動モータの冷却扇で回路が別物(1-12188_133=INV305
+    駆動)→非発火。TH/FANが各1つ・同番号・純分岐MCCBが在る単一扇盤のみ発火。全辺○(要確認)・adds-only。
+    現状システムは当該MCCBを3相負荷(10xU/V/W)と誤認し扇回路が欠落していた(netgap MCCB:2↔TH/MCCB:4↔FAN)。"""
+    mccb = set(); elcb = set(); th = set(); fan = set(); has_inv = False
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            dev = a.get('DEVICE', '').upper(); dv1 = str(a.get('DEVICE1', '')).strip()
+            if dev == 'MCCB' and re.fullmatch(r'\d{3}', dv1):
+                mccb.add(int(dv1))
+            elif dev == 'ELCB' and re.fullmatch(r'\d{3}', dv1):
+                elcb.add(int(dv1))
+            elif dev == 'TH' and re.fullmatch(r'\d+', dv1):
+                th.add(dv1)
+            elif dev == 'FAN' and re.fullmatch(r'\d+', dv1):
+                fan.add(dv1)
+            elif dev == 'INV':
+                has_inv = True
+    # 安全ゲート: INV駆動(冷却扇)は別回路→除外。TH/FANが各1つ・同番号の単一扇盤のみ。
+    if has_inv or len(th) != 1 or len(fan) != 1 or th != fan:
+        return []
+    branch = sorted(mccb - elcb)                                  # ELCBと重複しない純分岐MCCB
+    if not branch:
+        return []
+    m = branch[-1]                                               # 最大番号の純分岐MCCB=補機(扇)遮断器
+    n = next(iter(th))
+    return [
+        {'from': f'MCCB-{m}:2', 'to': f'TH-{n}:CM 下', 'circuit': '', 'phase': 'R', 'confidence': '要確認'},
+        {'from': f'TH-{n}:CL 下', 'to': f'FAN-{n}:', 'circuit': '', 'phase': '', 'confidence': '要確認'},
+        {'from': f'MCCB-{m}:4', 'to': f'FAN-{n}:', 'circuit': '', 'phase': 'S', 'confidence': '要確認'},
+    ]
+
+
 def _emu_wiring(draw_paths):
     """エネルギー計測ユニット(三菱EcoMonitor EMU4系)の標準計装配線を生成する。
     分電盤の電力量計測ユニットは外形図(G系列)に機器として在るが、CT二次/電圧/通信/接地の
@@ -3108,6 +3156,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
     wires.extend(_generator_group_bus(draw_paths))
     # 換気扇の接地 FAN-<n>:E→BOX。FAN機器を持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_fan_earth(draw_paths))
+    # 盤用換気扇の主回路(分岐MCCB→熱動TH→扇)。INV無し・TH/FAN各1つ同番号の単一扇盤のみ発火=他盤は空=回帰ゼロ。
+    wires.extend(_fan_motor_circuit(draw_paths))
     # SPD(避雷器)の接地 SPD-<n>:E→ET(ET端子台)→BOX。SPDを持つ盤のみ発火=他盤は空=回帰ゼロ。
     wires.extend(_spd_earth(draw_paths))
     # エネルギー計測ユニット(EMU4系)の標準計装配線。計測ユニットを持つ盤のみ発火=他盤は空=回帰ゼロ。
