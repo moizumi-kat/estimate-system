@@ -1433,6 +1433,65 @@ def _alarm_circuit(draw_paths):
     return wires
 
 
+def _main_mccb_alarm_feed(draw_paths):
+    """単一主幹MCCB盤で、主幹のR/S相→警報回路(警報電源ヒューズF-AL・警報補助リレーALX)の給電辺を生成。
+    手本裏取り(茂泉様と共同読み2026-12-31・5-29026のシーケンス図F001/単線図E001で確認):
+      MCCB-<n>:1 → F-AL<n>:1   (R相→警報電源ヒューズ1次・手本号線1R={MCCB1:1, F-AL1:1, F-WL1:1})
+      MCCB-<n>:3 → ALX-<n>:13  (S相→警報補助リレー戻り・手本号線1S={MCCB1:3, A:13=ALX1:13})
+    build_sheetは同ヒューズ/接点を別名(F1)・別経路でトレースし生成側(F-AL/ALX)と別ネットになるため、
+    主幹↔F-AL/ALX が欠落していた(5-29026 netgap MCCB1:1↔FAL1:1・MCCB1:3↔ALX1:13)。これを直接橋渡し。
+    【安全ゲート=単一主幹MCCBかつ単一ALXの盤のみ発火】。複数主幹は警報給電源が製番で分かれ(3-21083=フィーダ毎の
+    MCCB:3給電は手本正だが、5-21094=TBC(制御端子台)給電でMCCB:3は警報非接続)、DXFだけでは確実に峻別できない
+    →◎誤答ゼロのため単一主幹に限定(5-29026のみ該当・手本で両辺とも正・他11製番は非発火=回帰ゼロ)。複数主幹は要共同読みで拡張。
+    全辺は○(要確認)。adds-only(既存の別名ネットへ主幹を橋渡しするのみ=ネット採点上は単調・構造的回帰ゼロ)。"""
+    main_nos = set(); alx_nos = set(); has_alarm_fuse = False
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        msp = doc.modelspace()
+        texts = []
+        for e in msp.query('TEXT MTEXT'):
+            s = (e.dxf.text if e.dxftype() == 'TEXT' else e.text) or ''
+            if '警報' in s:
+                try:
+                    texts.append((float(e.dxf.insert[0]), float(e.dxf.insert[1])))
+                except Exception:
+                    pass
+        for ins in msp.query('INSERT'):
+            if not ins.attribs:
+                continue
+            a = {x.dxf.tag: (x.dxf.text or '').strip() for x in ins.attribs}
+            dev = a.get('DEVICE', '').upper(); dv1 = str(a.get('DEVICE1', '')).strip()
+            if dev == 'MCCB' and re.fullmatch(r'\d', dv1):       # 1桁番号=主幹MCCB(分岐は3桁)
+                main_nos.add(dv1)
+            if dev == 'ALX' and re.fullmatch(r'\d+', dv1):
+                alx_nos.add(dv1)
+            if dev == 'F' and re.fullmatch(r'\d+', dv1):          # 警報電源ヒューズ=警報テキスト近傍のF(単線図1R上)
+                try:
+                    bx, by = float(ins.dxf.insert[0]), float(ins.dxf.insert[1])
+                except Exception:
+                    continue
+                if any(abs(tx - bx) < 260 and abs(ty - by) < 120 for tx, ty in texts):
+                    has_alarm_fuse = True
+    # 安全ゲート: 主幹MCCBもALXも"ただ1つ"の単一主幹盤のみ発火(5-29026型=主幹のR/S相が唯一の警報回路を給電)。
+    # 複数主幹は警報給電源が製番で分かれ(3-21083=フィーダ毎のMCCB給電は手本正だが、5-21094=TBC(制御端子台)給電で
+    # MCCB:3は警報非接続)、DXFだけでは両者を確実に峻別できない→◎誤答ゼロのため単一主幹に限定(複数は要共同読みで拡張)。
+    if len(main_nos) != 1 or len(alx_nos) != 1:
+        return []
+    n = next(iter(main_nos))
+    if n not in alx_nos:                                          # 主幹番号とALX番号が一致する時のみ
+        return []
+    wires = []
+    if has_alarm_fuse:                                            # 警報電源ヒューズがある盤のみR相辺を出す
+        wires.append({'from': f'MCCB-{n}:1', 'to': f'F-AL{n}:1',
+                      'circuit': '', 'phase': '', 'confidence': '要確認'})  # 主幹R相→警報電源ヒューズ1次(手本 1R={MCCB1:1,F-AL1:1,F-WL1:1})
+    wires.append({'from': f'MCCB-{n}:3', 'to': f'ALX-{n}:13',
+                  'circuit': '', 'phase': '', 'confidence': '要確認'})      # 主幹S相→警報補助リレー戻り(手本 1S={MCCB1:3,A:13})
+    return wires
+
+
 def _incoming_tb(draw_paths):
     """引込端子台の {回路群(1桁): 台番号}。引込TB=相端子(TERMINAL に R,S,T)を持つTB。
     手本は引込を 'TB-<台番号>:<群><相>'(例 TB-1:1R)で表す。引込TBの無い群(例 面5)は LUG。"""
@@ -3027,6 +3086,9 @@ def generate(draw_paths, load_factor=None, seiban=None):
     # 3-21083等=警報有だが単線図の相検出が空でpm空となる計量盤でも発火させるためゲート外へ(WHMと同様)。
     # 分電盤(4-29033等)は警報ヒューズ無しで非発火＝回帰ゼロ(実測で確認)。
     wires.extend(_alarm_circuit(draw_paths))
+    # 主幹MCCB(1桁)が警報回路を給電する盤で主幹R/S相→警報ヒューズ/ALX給電(手本5-29026裏取り)。
+    # 主幹MCCB1桁+警報ヒューズ/ALXが揃う動力制御盤型のみ発火=受変電(引込TB給電)は非発火=回帰ゼロ。adds-only。
+    wires.extend(_main_mccb_alarm_feed(draw_paths))
     # 電力量計WHM(受変電の計量)。WHMを持つ盤のみ発火=他盤は空=回帰ゼロ。計量専用器のため
     # phase_mapゲートと独立にする(3-21083等=WHM有だが単線図の相検出が空でpm空となる計量盤に対応)。
     wires.extend(_watt_hour_meter(draw_paths))
