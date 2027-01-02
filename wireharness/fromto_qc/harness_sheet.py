@@ -91,6 +91,50 @@ def _merge_role_buses(out):
 _DROP_MAIN_ONEDEV = True
 
 
+# CP(制御電源遮断器)の第2極出力端子4を {n}R 行→{n}S 行へ移す決定的補正。
+# 裏取り(全製番100%・LEARNING_NOTES 2027-01): CP端子2=第1極出力=R相レール、
+# 端子4=第2極出力=第2相レール。生成側は端子座標の無いCPを近傍号線に吸着する際
+# 端子2と4を両方{n}R行へ入れる誤りがあり、端子4が{n}S行(STX:13等)と別ネット=netgap。
+# {n}Rと{n}Sが両方存在する時のみ、CP:4を{n}R→{n}Sへ移す。CP自身が宣言する2レール間
+# でのみ移動し新しい相間結線を作らない(相間短絡を作らない=安全側)。FIX_CP_POLE=1で有効。
+_FIX_CP_POLE = _os_bc.environ.get('FIX_CP_POLE', '0') not in ('0', '')
+
+
+def _fix_cp_pole_rails(out):
+    if not _FIX_CP_POLE:
+        return out
+    byg = {}
+    for r in out:
+        byg.setdefault(str(r.get('gousen', '')), r)
+    for r in out:
+        g = str(r.get('gousen', ''))
+        m = re.match(r'^(\d+)R$', g)
+        if not m:
+            continue
+        n = m.group(1)
+        srow = byg.get(f'{n}S')
+        if srow is None:
+            continue
+        keep, moved = [], []
+        for mm in r.get('members', []):
+            if (norm(mm.get('device', '')) == 'CP' and str(mm.get('no', '')) == n
+                    and str(mm.get('terminal', '')) == '4'):
+                moved.append(mm)
+            else:
+                keep.append(mm)
+        if not moved:
+            continue
+        r['members'] = keep
+        seen = {(norm(x.get('device', '')), str(x.get('no', '')), str(x.get('terminal', '')))
+                for x in srow.get('members', [])}
+        for mm in moved:
+            k = (norm(mm.get('device', '')), str(mm.get('no', '')), str(mm.get('terminal', '')))
+            if k not in seen:
+                seen.add(k)
+                srow.setdefault('members', []).append(mm)
+    return out
+
+
 def _wire_specs(paths):
     """図面から 回路番号→(種別,サイズ) を集める。
     ・電線サイズ(CABLE)ブロックの DENSEN 例 'HIV3.5sq' → ('HIV','3.5')。'sq'のみは未記入。
@@ -371,6 +415,7 @@ def build_sheet(seq_paths, skel_paths=None, seiban='', place_of=None, priority='
                     'members': [idx[k] for k in idx], 'wires': wires})
     out = _apply_tanshi_tb(out, seiban)
     out = _merge_role_buses(out)
+    out = _fix_cp_pole_rails(out)
     # リモコン信号バス(W/BL/L1x=盤跨ぎ縦バス)を別パスで注入【既定ON・茂泉様確定2026-12-27】。
     # 核トレーサがM@xxxに分断する信号バスを remocon_trace が盤跨ぎ1行として出し、中欠用/渡り
     # R-F(P)/L-F(R)を発火させる。リモコン機器が無い製番は空=不変=回帰ゼロ。
