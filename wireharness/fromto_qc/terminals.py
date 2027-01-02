@@ -25,10 +25,12 @@ def _pole(type_str):
     return f"{m.group(1)}P" if m else ''
 
 
-def resolve_pattern(parts, type_str):
-    """(部品カテゴリ, 型式) → パターン名。無ければ None。"""
+def resolve_pattern(parts, type_str, spec=''):
+    """(部品カテゴリ, 型式[, 仕様]) → パターン名。無ければ None。
+    極数(nP)は TYPE に無く SPEC1(例 '3P50/20AT') に在る機器が多い(寺崎ZS50-NF・三菱BV-C1等)。
+    spec を渡すと TYPE+SPEC を併せて極数を判定する(breaker_3P/2P の正しい解決)。spec 省略時は従来どおり。"""
     lib = library()
-    pole = _pole(type_str)
+    pole = _pole((type_str or '') + ' ' + (spec or ''))
     for rule in lib['match']:
         if 'type_contains' in rule and rule['type_contains'] in (type_str or ''):
             return rule['pattern']
@@ -109,12 +111,12 @@ def device_line_num(parts, type_str):
     return pattern_line_num(pat) if pat else {}
 
 
-def positioned_terminals(insert, rotation, parts, type_str, template_points=None):
+def positioned_terminals(insert, rotation, parts, type_str, template_points=None, spec=''):
     """機器1つの端子を『端子名＋絶対座標(x,y,z)＋ねじ径』で返す（測長・端末加工用）。
     x,y=盤面内位置, z=取付板からの高さ。template_points があれば実xy位置を優先。
-    insert=(ix,iy), rotation=deg。戻り: [(name, x, y, z, stud), ...]"""
+    insert=(ix,iy), rotation=deg。spec=SPEC1(極数nPの解決に使用)。戻り: [(name, x, y, z, stud), ...]"""
     import math
-    pat = resolve_pattern(parts, type_str)
+    pat = resolve_pattern(parts, type_str, spec)
     if not pat:
         return []
     stud = pattern_stud(pat)

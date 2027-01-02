@@ -62,14 +62,15 @@ def physical_devices(layout_path):
             out[key]['term_pts'] += term_pts
         else:
             out[key] = {'sym': sym, 'x': round(ins.x, 1), 'y': round(ins.y, 1),
-                        'box': box, 'type': a.get('TYPE', ''), 'parts': parts, 'term_pts': term_pts}
+                        'box': box, 'type': a.get('TYPE', ''), 'parts': parts,
+                        'spec': a.get('SPEC1', ''), 'term_pts': term_pts}
     return out
 
 
 def terminal_positions(dev_info):
     """機器の端子物理位置を返す。TEMPLATE点が有ればそれ、無ければ型式辞書のcoords、
     それも無ければ機器中心。戻り: [(name_or_None, x, y, z)]。zは型式辞書の端子高さ。"""
-    pat = T.resolve_pattern(dev_info.get('parts', ''), dev_info.get('type', ''))
+    pat = T.resolve_pattern(dev_info.get('parts', ''), dev_info.get('type', ''), dev_info.get('spec', ''))
     z = T.pattern_z(pat) if pat else 0
     if dev_info['term_pts']:
         named = T.assign_names(dev_info['term_pts'], pat) if pat else \
@@ -77,7 +78,8 @@ def terminal_positions(dev_info):
         return [(nm, x, y, z) for nm, x, y in named]
     if pat:
         pts = T.positioned_terminals((dev_info['x'], dev_info['y']), 0,
-                                     dev_info.get('parts', ''), dev_info.get('type', ''))
+                                     dev_info.get('parts', ''), dev_info.get('type', ''),
+                                     spec=dev_info.get('spec', ''))
         if pts:
             return [(nm, x, y, z if zz is None else zz) for nm, x, y, zz, _ in pts]
     return [(None, dev_info['x'], dev_info['y'], z)]
