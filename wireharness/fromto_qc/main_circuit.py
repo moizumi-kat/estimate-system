@@ -32,6 +32,23 @@ _IN = {'U': '1', 'V': '3', 'W': '5'}
 _OUT = {'U': '2', 'V': '4', 'W': '6'}
 _PH_LETTER = {'U': 'R', 'V': 'S', 'W': 'T'}   # 引込相: U←R, V←S, W←T
 
+# 遮断器の極割当をDBの端子レイアウト(breaker_3P=上1/3/5・下2/4/6)から相数に応じて引く(茂泉様方針2027-01:
+# 機器を図面で抽出→機器の枠をDBで解決→相数で端子を決める)。単相2線を3P枠に載せる時は外側極(1,2/5,6)を
+# 使い中央(3,4)を空ける社内慣行(手本5-29026 ELCB105/106=R S 2相で裏取り)。三相/2P枠/極数不明は従来の1,3,5順。
+_SINGLE3P_OUTER = True   # Falseで旧挙動(単相も1,3,5順)
+
+def _branch_pole_map(phases, poles, label_phases=None):
+    """(相集合, 極数int or None, 図面の相ラベル集合) → {相: (入極, 出極)}。DBのbreaker_3Pレイアウトに
+    相数を適用。単相2線×3P枠 → 外側極 先頭相=1/2・次相=5/6(中央3,4を空ける)。それ以外 → 従来の _IN/_OUT。
+    【安全ゲート】外側極は『図面の相ラベルが明示的に2相(R S)』かつ3P枠かつpm相も2つの時だけ発火。
+    相ラベルの無い回路(label_phases=None)は発火しない=従来どおり=回帰ゼロ(pm相過少検出の誤発火を防ぐ:
+    5-21094 ELCB103=真3相だがpmは2相→ラベル無しで非発火)。"""
+    nonE = sorted(p for p in phases if p != 'E')
+    if (_SINGLE3P_OUTER and poles == 3 and len(nonE) == 2
+            and label_phases is not None and len(label_phases) == 2):
+        return {nonE[0]: ('1', '2'), nonE[1]: ('5', '6')}
+    return {p: (_IN[p], _OUT[p]) for p in nonE}
+
 
 def _metering_tb(draw_paths):
     """計量端子台の台番号を内部配置図から読む(2026-11-28 茂泉様とTB台番号を裏取り)。
@@ -1578,6 +1595,69 @@ def _breakers(draw_paths):
     return out
 
 
+def _breaker_poles(draw_paths):
+    """{回路番号: 極数(int)}。遮断器(MCCB/ELCB)の極枠を SPEC1/SPEC 等の 'nP'(例 3P50/20AT) から取得。
+    DBの端子レイアウト(breaker_3P=1/3/5・2/4/6 / breaker_2P=1/3・2/4)を相数に応じて引くための枠情報。
+    極数が読めない回路は未登録(キー無し)=呼び出し側は従来の固定割当にフォールバック=回帰ゼロ。"""
+    out = {}
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        for ins in doc.modelspace().query('INSERT'):
+            if not ins.attribs:
+                continue
+            d = {a.dxf.tag: (a.dxf.text or '').strip() for a in ins.attribs}
+            dev, no = d.get('DEVICE', ''), d.get('DEVICE1', '')
+            if not (re.match(r'(MCCB|ELCB)', dev.upper()) and re.match(r'^\d+$', str(no))):
+                continue
+            blob = ' '.join(str(d.get(k, '')) for k in ('SPEC1', 'SPEC2', 'SPEC3', 'PARTS', 'TYPE'))
+            m = re.search(r'(\d)\s*P', blob)
+            if m:
+                out.setdefault(str(no), int(m.group(1)))
+    return out
+
+
+def _breaker_phase_label(draw_paths):
+    """{回路番号: frozenset(相letters R/S/T)}。遮断器の上方に描かれた相ラベルTEXT(例 'R   S'=単相2線/
+    'R S T'=三相)を読む。図面が明示する信頼できる相構成(pmの相過少検出に依存しない)。
+    単相2線×3P枠の外側極(1,2/5,6)判定の安全ゲートに使う(ラベル2相=単相と確定した回路だけ発火)。
+    ラベルの無い回路はキー無し=従来割当にフォールバック=回帰ゼロ。"""
+    out = {}
+    for p in (draw_paths or []):
+        try:
+            doc = ezdxf.readfile(p)
+        except Exception:
+            continue
+        msp = doc.modelspace()
+        brk_xy = []
+        for ins in msp.query('INSERT'):
+            if not ins.attribs:
+                continue
+            d = {a.dxf.tag: (a.dxf.text or '').strip() for a in ins.attribs}
+            dev, no = d.get('DEVICE', ''), d.get('DEVICE1', '')
+            if re.match(r'(MCCB|ELCB)', dev.upper()) and re.match(r'^\d+$', str(no)):
+                brk_xy.append((str(no), ins.dxf.insert.x, ins.dxf.insert.y))
+        if not brk_xy:
+            continue
+        labels = []
+        for e in msp:
+            if e.dxftype() in ('TEXT', 'MTEXT'):
+                tx = ((e.dxf.text if e.dxftype() == 'TEXT' else e.text) or '').strip()
+                if re.fullmatch(r'[RST](\s+[RST])+', tx):   # 2相以上の相ラベル('R S'/'R S T')
+                    labels.append((e.dxf.insert.x, e.dxf.insert.y, re.findall(r'[RST]', tx)))
+        for no, bx, by in brk_xy:
+            best, bd = None, 9e9
+            for lx, ly, ph in labels:
+                if abs(lx - bx) < 250 and 0 < (ly - by) < 400 and (ly - by) < bd:
+                    bd = ly - by
+                    best = ph
+            if best:
+                out.setdefault(no, frozenset(best))
+    return out
+
+
 def _contactors(draw_paths):
     """接触器(52)がある回路番号の集合。出力側(→TB)の負荷機器が遮断器か否かを分ける。
     接触器のある回路=電動機回路＝出力は熱動51/接触器52経由(遮断器:2→TBでない)。"""
@@ -3001,6 +3081,8 @@ def generate(draw_paths, load_factor=None, seiban=None):
         _alarm_tb_circs = seiban_config.collective_alarm_circuits(seiban)
     pm = tb_phase.build_phase_map(draw_paths, load_factor=load_factor)
     brk = _breakers(draw_paths)
+    bpoles = _breaker_poles(draw_paths)                            # 回路→遮断器極数(3P/2P)。DB端子引当の枠
+    blabels = _breaker_phase_label(draw_paths)                     # 回路→図面の相ラベル(R S等)。単相確定の安全ゲート
     strip = tb_strip.assign(draw_paths, load_factor=load_factor)   # 回路→台番号
     contactors = _contactors(draw_paths)                           # 接触器のある回路(電動機)=出力側を出さない
     thermals = _thermals(draw_paths)                               # 熱動51のある回路(電動機の出力 51→TB を補う)
@@ -3028,17 +3110,23 @@ def generate(draw_paths, load_factor=None, seiban=None):
             continue
         conf = info.get('confidence', '要確認')
         tb = tbsym(circ)
+        # DB端子引当: 遮断器の極枠(bpoles)＋相数に応じて入/出極を決める(単相2線×3P枠=外側極1,2/5,6)。
+        polemap = _branch_pole_map(info.get('phases', set()), bpoles.get(circ), blabels.get(circ))
+        def _pin(ph):
+            return polemap.get(ph, (_IN[ph], _OUT[ph]))[0]
+        def _pout(ph):
+            return polemap.get(ph, (_IN[ph], _OUT[ph]))[1]
         for ph in sorted(info.get('phases', set())):
             if ph == 'E':
                 earth_pts.append((f'{tb}:{circ}E', conf))
                 continue
             inode = incoming_node(circ, ph)
-            wires.append({'from': inode, 'to': f'{bsym}:{_IN[ph]}',
+            wires.append({'from': inode, 'to': f'{bsym}:{_pin(ph)}',
                           'circuit': circ, 'phase': ph, 'confidence': conf})
             if _EXP_LUG_INCOMING and inode.startswith('TB-'):
                 # 【実験】引込がTB検出でも手本はLUG圧着の盤がある(5-21094: TB-1はTB-C1用で分岐入力はLUG)。
                 # TBとLUGの両方を出し、手本が使う方で命中(余分は無害)。回帰は全製番で実測して判断。
-                wires.append({'from': 'LUG:', 'to': f'{bsym}:{_IN[ph]}',
+                wires.append({'from': 'LUG:', 'to': f'{bsym}:{_pin(ph)}',
                               'circuit': circ, 'phase': ph, 'confidence': conf})
             if _EXP_LUG_INCOMING and _EXP_LUG_BRANCHBUS and inode == 'LUG:' and re.fullmatch(r'\d{3}', circ):
                 # 群LUG配電バス TB-<g>:<g>R/S/T → 分岐遮断器:1/3/5(手本 'LUG-TB<g>:<g>R' バス)。
@@ -3048,15 +3136,15 @@ def generate(draw_paths, load_factor=None, seiban=None):
                 # 畳みは相手回路基準('TB',<circ>)で分岐ごとに別ノード=他分岐の併合なし。追加辺=ネット併合のみ
                 # ＝共有ネットを壊さない(recall単調非減少)=回帰ゼロ。TB群バスの無い盤は手本と不一致で無害。
                 g = circ[0]
-                wires.append({'from': f'TB-{g}:{g}{_PH_LETTER[ph]}', 'to': f'{bsym}:{_IN[ph]}',
+                wires.append({'from': f'TB-{g}:{g}{_PH_LETTER[ph]}', 'to': f'{bsym}:{_pin(ph)}',
                               'circuit': circ, 'phase': ph, 'confidence': conf})
             if circ not in contactors:       # 給電回路のみ 遮断器:2/4/6→TB(電動機回路は熱動51経由で出さない)
-                wires.append({'from': f'{bsym}:{_OUT[ph]}', 'to': f'{tb}:{circ}{ph}',
+                wires.append({'from': f'{bsym}:{_pout(ph)}', 'to': f'{tb}:{circ}{ph}',
                               'circuit': circ, 'phase': ph, 'confidence': conf})
                 if _EXP_LUG_INCOMING and tb == 'TB':
                     # 出力が汎用TB(台番号無し)=配電バス(LUG/LugTB)へ母線配電する盤がある
                     # (1-12188_117: 主幹MCCB-1出力→LUG→分岐)。素LUGへも併記し手本と一致。
-                    wires.append({'from': f'{bsym}:{_OUT[ph]}', 'to': 'LUG:',
+                    wires.append({'from': f'{bsym}:{_pout(ph)}', 'to': 'LUG:',
                                   'circuit': circ, 'phase': ph, 'confidence': conf})
             elif ph in ('U', 'W'):           # 電動機回路: 遮断器出力→接触器入力(U:2→1 / W:6→5)。
                 # V(4→3)は変流器(CT)経由で直結でないため出さない(手本一致・◎誤答ゼロ)。接触器=52-回路。
